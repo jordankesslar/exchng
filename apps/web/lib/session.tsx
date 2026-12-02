@@ -18,7 +18,7 @@ interface SessionValue {
   ready: boolean;
   me: Me | null;
   brand: Brand | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totp?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -72,8 +72,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      await apiLogin(email, password);
+    async (email: string, password: string, totp?: string) => {
+      await apiLogin(email, password, totp);
       await refreshMe();
     },
     [refreshMe],

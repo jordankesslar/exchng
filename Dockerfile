@@ -122,6 +122,10 @@ CMD ["sh", "-c", "case \"$SERVICE\" in \
          echo 'applying prisma schema'; \
          ( cd packages/db && ./node_modules/.bin/prisma db push --skip-generate ) || exit 1; \
        fi; \
+       if [ \"$RUN_SEED\" = \"true\" ]; then \
+         echo \"seeding (SEED_MODE=${SEED_MODE:-demo})\"; \
+         ( cd packages/db && ./node_modules/.bin/tsx src/seed.ts ) || exit 1; \
+       fi; \
        exec node --enable-source-maps apps/api/dist/main.js ;; \
   ws)  exec node --enable-source-maps apps/ws/dist/index.js ;; \
   web) exec node apps/web-standalone/apps/web/server.js ;; \

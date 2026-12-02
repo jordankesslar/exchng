@@ -64,28 +64,51 @@ const LAST_NAMES = ['Chen', 'Patel', 'Novak', 'Silva', 'Demir', 'Kim', 'Okafor',
 const d = (value: string | number) => new Decimal(value);
 const dec = (value: string | number) => value.toString();
 
-async function main() {
-  const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id });
-  const adminPasswordHash = await argon2.hash(ADMIN_PASSWORD, { type: argon2.argon2id });
+/**
+ * SEED_MODE=production seeds only what a real venue needs to function —
+ * settings, coins, pairs, house accounts, duration tiers, staking products and
+ * CMS content. It creates no users and no admin accounts at all.
+ *
+ * That matters because the demo path writes accounts whose passwords are in the
+ * source tree. On a public deployment those are a published login, so the
+ * production path must never create them. Staff access there comes from
+ * ADMIN_EMAILS instead: the first sign-in by an allowlisted address creates its
+ * own AdminUser row with no usable password.
+ */
+const PRODUCTION = (process.env.SEED_MODE ?? 'demo').toLowerCase() === 'production';
 
+async function main() {
   await seedSettings();
   const coins = await seedCoins();
   const pairs = await seedPairs(coins);
-  await seedAdmins(adminPasswordHash);
-  const users = await seedUsers(passwordHash);
   await seedHouseAccounts(coins);
-  await fundUsers(users, coins);
   await seedTiers(pairs);
   await seedStakingProducts(coins);
-  await seedKycQueue(users);
-  await seedTradeControls(users);
   await seedContent();
   await seedHeartbeats();
+
+  if (PRODUCTION) {
+    console.log(
+      `Seeded ${coins.length} coins, ${pairs.length} pairs, ${TIERS.length} tiers. No accounts created.`,
+    );
+    console.log('Staff access: add an address to ADMIN_EMAILS and sign in with it on the trader app.');
+    return;
+  }
+
+  const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id });
+  const adminPasswordHash = await argon2.hash(ADMIN_PASSWORD, { type: argon2.argon2id });
+
+  await seedAdmins(adminPasswordHash);
+  const users = await seedUsers(passwordHash);
+  await fundUsers(users, coins);
+  await seedKycQueue(users);
+  await seedTradeControls(users);
   await seedDurationHistory(users, pairs);
 
   console.log(`Seeded ${coins.length} coins, ${pairs.length} pairs, ${users.length} users, ${TIERS.length} tiers.`);
   console.log(`Admin: ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
   console.log(`Demo trader: ${users[0]?.email} / ${DEMO_PASSWORD}`);
+  console.log('These credentials are in the source tree — never run this mode on a public deployment.');
 }
 
 async function seedSettings() {

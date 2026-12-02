@@ -97,12 +97,20 @@ export const api = {
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
-export async function login(email: string, password: string): Promise<void> {
+export async function login(email: string, password: string, totp?: string): Promise<void> {
   const res = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ email, password, deviceName: 'Web terminal' }),
+    // totp is omitted rather than sent empty: the contract validates it as six
+    // digits when present, so an empty string would fail before the password
+    // is even checked.
+    body: JSON.stringify({
+      email,
+      password,
+      deviceName: 'Web terminal',
+      ...(totp && totp.length === 6 ? { totp } : {}),
+    }),
   });
   if (!res.ok) throw await parseError(res);
   const body = (await res.json()) as { accessToken: string };

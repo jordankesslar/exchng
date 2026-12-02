@@ -11,7 +11,7 @@ import { useTheme } from '@/lib/theme';
 import { Logo } from './Logo';
 import { BottomNavigation } from './BottomNavigation';
 import { PriceTickerStrip } from './PriceTickerStrip';
-import { LoginView } from '../LoginView';
+import { AuthView } from '../AuthView';
 import { SupportLauncher } from '../SupportLauncher';
 
 /**
@@ -56,7 +56,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!me) return <LoginView />;
+  if (!me) return <AuthView />;
 
   const name = brand?.name ?? 'Exchange';
 
