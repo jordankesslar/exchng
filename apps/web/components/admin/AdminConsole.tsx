@@ -108,9 +108,10 @@ function AdminLogin({
   signedInAs: string | null;
   onDone: () => void;
 }) {
-  const [email, setEmail] = useState('admin@exchange.local');
-  const [password, setPassword] = useState('Admin12345!');
-  const [totp, setTotp] = useState('000000');
+  // Nothing is pre-filled: this page is served on the public origin.
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -202,14 +203,9 @@ function AdminLogin({
           </button>
         </form>
 
-        <div className="mt-6 rounded-xl border border-border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
-          Seeded superadmin
-          <br />
-          <code className="font-mono text-foreground">admin@exchange.local</code> ·{' '}
-          <code className="font-mono text-foreground">Admin12345!</code>
-          <br />
-          The seed leaves the 2FA secret unset, so any six digits pass locally.
-        </div>
+        <p className="mt-6 text-center text-[11px] leading-relaxed text-muted-foreground">
+          Staff access only. Accounts are provisioned by an operator — there is no sign-up here.
+        </p>
       </div>
     </div>
   );
