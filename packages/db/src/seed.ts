@@ -88,10 +88,44 @@ async function main() {
   await seedHeartbeats();
 
   if (PRODUCTION) {
+    // One operator account, and only when both values are supplied explicitly.
+    // There is no default here on purpose: a fallback password would be a
+    // published credential, which is the whole thing production mode avoids.
+    const bootstrapEmail = process.env.SEED_ADMIN_EMAIL;
+    const bootstrapPassword = process.env.SEED_ADMIN_PASSWORD;
+    let bootstrapped = false;
+    if (bootstrapEmail && bootstrapPassword) {
+      await prisma.adminUser.upsert({
+        where: { email: bootstrapEmail.toLowerCase() },
+        create: {
+          email: bootstrapEmail.toLowerCase(),
+          name: 'Operator',
+          passwordHash: await argon2.hash(bootstrapPassword, { type: argon2.argon2id }),
+          role: 'SUPERADMIN',
+          // No TOTP secret is provisioned, so the console accepts any six
+          // digits for this account. Enrol a real authenticator before relying
+          // on it for anything but testing.
+          twoFactorEnabled: false,
+        },
+        // Rerunning the seed resets the password to the supplied one rather
+        // than silently keeping an older value.
+        update: {
+          passwordHash: await argon2.hash(bootstrapPassword, { type: argon2.argon2id }),
+          role: 'SUPERADMIN',
+          active: true,
+        },
+      });
+      bootstrapped = true;
+    }
+
     console.log(
-      `Seeded ${coins.length} coins, ${pairs.length} pairs, ${TIERS.length} tiers. No accounts created.`,
+      `Seeded ${coins.length} coins, ${pairs.length} pairs, ${TIERS.length} tiers. No trader accounts created.`,
     );
-    console.log('Staff access: add an address to ADMIN_EMAILS and sign in with it on the trader app.');
+    console.log(
+      bootstrapped
+        ? `Operator account ready: ${bootstrapEmail} (SUPERADMIN, no TOTP enrolled).`
+        : 'No operator account. Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD, or use ADMIN_EMAILS.',
+    );
     return;
   }
 
