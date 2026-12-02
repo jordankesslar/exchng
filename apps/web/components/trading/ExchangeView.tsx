@@ -10,6 +10,7 @@ import { useBalances, useValuedBalances } from '../useBalances';
 import { TradingChart } from './TradingChart';
 import { OrderBook } from './OrderBook';
 import { SpotTicket } from './SpotTicket';
+import { SpotActivity } from './SpotActivity';
 import { PairHeader } from './PairHeader';
 
 /**
@@ -197,6 +198,13 @@ export function ExchangeView() {
             )}
           </div>
         </div>
+
+        {/* Everything placed and everything filled, open and closed alike. */}
+        <SpotActivity
+          refresh={refresh}
+          symbol={pair.symbol}
+          onChanged={() => setRefresh((n) => n + 1)}
+        />
       </div>
     </div>
   );

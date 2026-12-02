@@ -6,10 +6,11 @@ import { Moon, Sun, LogOut, Loader2, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NAV_ITEMS } from '@/lib/nav';
 import { useSession } from '@/lib/session';
-import { adminEligible } from '@/lib/adminApi';
+import { onAdminSession } from '@/lib/adminApi';
 import { useTheme } from '@/lib/theme';
 import { Logo } from './Logo';
 import { BottomNavigation } from './BottomNavigation';
+import { NotificationBell } from './NotificationBell';
 import { PriceTickerStrip } from './PriceTickerStrip';
 import { AuthView } from '../AuthView';
 import { SupportLauncher } from '../SupportLauncher';
@@ -28,22 +29,12 @@ export function MainLayout({ children }: { children: ReactNode }) {
   const { isDark, toggle } = useTheme();
   const [staff, setStaff] = useState(false);
 
-  // Only accounts on the server's ADMIN_EMAILS allowlist see the console link.
-  // The answer comes from the API rather than anything in the page, so hiding
-  // the link is presentation only — /admin still proves access on its own.
-  useEffect(() => {
-    if (!me) {
-      setStaff(false);
-      return;
-    }
-    let alive = true;
-    void adminEligible().then((ok) => {
-      if (alive) setStaff(ok);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [me]);
+  // The link appears only while a staff session is actually open — that is,
+  // after signing in at /admin — not merely because the account is allowlisted.
+  // Until then an operator browses the venue exactly as a trader does, with no
+  // extra tab in the bar. Hiding it is presentation only; /admin still proves
+  // access on its own, and a reload drops the staff token by design.
+  useEffect(() => onAdminSession(setStaff), []);
 
   // The staff console renders its own chrome.
   if (pathname.startsWith('/admin')) return <>{children}</>;
@@ -107,6 +98,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
 
           <span className="mx-2 h-6 w-px bg-border" />
 
+          <NotificationBell />
           <button
             onClick={toggle}
             className="rounded-xl p-2.5 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
@@ -142,6 +134,7 @@ export function MainLayout({ children }: { children: ReactNode }) {
               <Settings className="h-5 w-5" />
             </Link>
           )}
+          <NotificationBell compact />
           <button
             onClick={toggle}
             className="rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

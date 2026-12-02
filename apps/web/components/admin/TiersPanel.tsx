@@ -224,53 +224,83 @@ function TierModal({
     >
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Label" hint="What the trader sees, e.g. 60s">
+          <Field
+            label="Label"
+            hint="What the trader sees on the tier button, for example 60s or 5m. Up to 24 characters."
+          >
             <Text value={draft.label} maxLength={24} onChange={(v) => setDraft({ ...draft, label: v })} />
           </Field>
-          <Field label="Length (seconds)" hint="1–86400">
+          <Field
+            label="Length (seconds)"
+            hint="How long a contract in this tier runs before it settles, from 1 second to 24 hours. The label above is only text — this number is what actually governs settlement."
+          >
             <Num
               value={draft.durationSeconds}
               onChange={(v) => setDraft({ ...draft, durationSeconds: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Minimum stake">
+          <Field
+            label="Minimum stake"
+            hint="The smallest amount a trader may put on one contract in this tier, in the quote currency."
+          >
             <Text mono value={draft.minStake} onChange={(v) => setDraft({ ...draft, minStake: v })} />
           </Field>
-          <Field label="Maximum stake">
+          <Field
+            label="Maximum stake"
+            hint="The largest amount on one contract in this tier. This is the venue's exposure cap per contract, so keep it in step with the payout multiplier."
+          >
             <Text mono value={draft.maxStake} onChange={(v) => setDraft({ ...draft, maxStake: v })} />
           </Field>
-          <Field label="Payout multiplier" hint="Gross return on a win; 1.85 pays 185% of the stake">
+          <Field
+            label="Payout multiplier"
+            hint="Gross return on a win, as a multiple of the stake: 1.85 returns 185% of the stake, so the trader's profit is 85%. Anything above 2.0 means the venue loses money on an even split of wins and losses."
+          >
             <Text
               mono
               value={draft.payoutMultiplier}
               onChange={(v) => setDraft({ ...draft, payoutMultiplier: v })}
             />
           </Field>
-          <Field label="Entry fee (bps)" hint="Taken from the stake when the contract opens">
+          <Field
+            label="Entry fee (bps)"
+            hint="Taken from the stake the moment the contract opens, in basis points — 100 bps is 1%. It is charged whether the contract wins or loses."
+          >
             <Num
               value={draft.entryFeeBps}
               onChange={(v) => setDraft({ ...draft, entryFeeBps: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Max open per trader" hint="1–50">
+          <Field
+            label="Max open per trader"
+            hint="How many contracts of this tier one trader may have running at once, 1 to 50. It stops a single account stacking the same bet."
+          >
             <Num
               value={draft.maxConcurrent}
               onChange={(v) => setDraft({ ...draft, maxConcurrent: Number(v) || 1 })}
             />
           </Field>
-          <Field label="Display order" hint="Lower sorts first">
+          <Field
+            label="Display order"
+            hint="Where the tier sits in the trader's list. Lower numbers come first; ties fall back to length."
+          >
             <Num
               value={draft.position}
               onChange={(v) => setDraft({ ...draft, position: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Minimum KYC tier" hint="0–3">
+          <Field
+            label="Minimum KYC tier"
+            hint="The verification level an account needs to trade this tier, 0 to 3. 0 means no verification required."
+          >
             <Num
               value={draft.minKycTier}
               onChange={(v) => setDraft({ ...draft, minKycTier: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Minimum VIP level" hint="0–10">
+          <Field
+            label="Minimum VIP level"
+            hint="The VIP level an account needs to trade this tier, 0 to 10. Use it to keep the largest tiers for established traders."
+          >
             <Num
               value={draft.minVipLevel}
               onChange={(v) => setDraft({ ...draft, minVipLevel: Number(v) || 0 })}
@@ -280,6 +310,7 @@ function TierModal({
 
         <Toggle
           label="Offered to traders"
+          hint="Off hides the tier from the trading screen. Contracts already running in it still settle normally."
           checked={draft.enabled}
           onChange={(v) => setDraft({ ...draft, enabled: v })}
         />

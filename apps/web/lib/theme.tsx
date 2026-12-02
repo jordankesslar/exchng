@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-export type Accent = 'amber' | 'blue' | 'violet' | 'cyan' | 'slate';
+/** `brand` means "no personal override" — the operator's colour is used. */
+export type Accent = 'brand' | 'amber' | 'blue' | 'violet' | 'cyan' | 'slate';
 
 const THEME_KEY = 'exchange-theme';
 const ACCENT_KEY = 'exchange-accent';
@@ -15,7 +16,7 @@ const ACCENT_KEY = 'exchange-accent';
  */
 export function useTheme() {
   const [isDark, setIsDark] = useState(true);
-  const [accent, setAccentState] = useState<Accent>('amber');
+  const [accent, setAccentState] = useState<Accent>('brand');
 
   useEffect(() => {
     setIsDark(document.documentElement.classList.contains('dark'));
@@ -34,12 +35,24 @@ export function useTheme() {
     setIsDark(next);
   }, []);
 
+  // Choosing `brand` clears the attribute rather than setting it, which is what
+  // lets the operator's brand colour (injected as :root:not([data-accent]))
+  // apply again.
   const setAccent = useCallback((value: Accent) => {
-    document.documentElement.setAttribute('data-accent', value);
-    try {
-      localStorage.setItem(ACCENT_KEY, value);
-    } catch {
-      /* ignore */
+    if (value === 'brand') {
+      document.documentElement.removeAttribute('data-accent');
+      try {
+        localStorage.removeItem(ACCENT_KEY);
+      } catch {
+        /* ignore */
+      }
+    } else {
+      document.documentElement.setAttribute('data-accent', value);
+      try {
+        localStorage.setItem(ACCENT_KEY, value);
+      } catch {
+        /* ignore */
+      }
     }
     setAccentState(value);
   }, []);
@@ -52,11 +65,13 @@ export function useTheme() {
  * browser computes styles. Without this the page flashes light then repaints.
  */
 export function ThemeScript() {
+  // No default accent: the attribute is only set when the visitor picked one,
+  // because its absence is what hands the hue to the operator's brand colour.
   const js = `(function(){try{
 var t=localStorage.getItem('${THEME_KEY}');
 if(t!=='light')document.documentElement.classList.add('dark');
-var a=localStorage.getItem('${ACCENT_KEY}')||'amber';
-document.documentElement.setAttribute('data-accent',a);
-}catch(e){document.documentElement.classList.add('dark');document.documentElement.setAttribute('data-accent','amber');}})();`;
+var a=localStorage.getItem('${ACCENT_KEY}');
+if(a)document.documentElement.setAttribute('data-accent',a);
+}catch(e){document.documentElement.classList.add('dark');}})();`;
   return <script dangerouslySetInnerHTML={{ __html: js }} />;
 }

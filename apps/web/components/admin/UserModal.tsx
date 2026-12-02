@@ -6,6 +6,7 @@ import { adminApi } from '@/lib/adminApi';
 import { ApiError } from '@/lib/api';
 import { fmtAmount, fmtUsd } from '@/lib/format';
 import { Modal } from './Modal';
+import { InfoTip } from './ui';
 
 /* ------------------------------------------------------------------ *
  * One trader, every lever, in a single dialog — the shape the reference
@@ -150,7 +151,8 @@ interface AuditRow {
 
 const input =
   'w-full rounded-xl border border-border bg-input/40 px-3 py-2 text-sm text-foreground outline-none focus:border-primary/60';
-const labelCls = 'mb-1.5 block text-[11px] font-medium text-muted-foreground';
+const labelCls =
+  'mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground';
 const ghost =
   'rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50';
 const primary =
@@ -810,11 +812,23 @@ function ControlTab({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <span className={labelCls}>Bias</span>
+          <span className={labelCls}>
+            Bias
+            <InfoTip
+              label="Bias"
+              text="Which way this trader's contracts are pushed. NEUTRAL leaves the outcome to the market, WIN makes them settle in profit and LOSS at a loss. It only takes effect in the modes that read it."
+            />
+          </span>
           <Pills options={BIASES} value={bias} onChange={setBias} />
         </div>
         <div>
-          <span className={labelCls}>Mode</span>
+          <span className={labelCls}>
+            Mode
+            <InfoTip
+              label="Mode"
+              text="How the outcome is decided. NATURAL settles on the real price with no interference. PROBABILITY uses the win probability below. SCRIPTED consumes the queue below, one entry per contract. FORCED applies the bias to every contract."
+            />
+          </span>
           <Pills options={MODES} value={mode} onChange={setMode} />
         </div>
       </div>
@@ -822,6 +836,10 @@ function ControlTab({
       <div>
         <span className={labelCls}>
           Win probability · <span className="font-mono tabular-nums">{win}%</span>
+          <InfoTip
+            label="Win probability"
+            text="The chance each contract settles in profit, used only when mode is PROBABILITY. 50% is an even coin; it is not the same as NATURAL, which follows the real market instead of a draw."
+          />
         </span>
         <input
           type="range"
@@ -834,7 +852,13 @@ function ControlTab({
       </div>
 
       <div>
-        <span className={labelCls}>Path template (how a rigged loss is drawn)</span>
+        <span className={labelCls}>
+          Path template
+          <InfoTip
+            label="Path template"
+            text="The shape of the price path drawn between entry and settlement when the outcome is forced. It changes only how the move looks on the chart, never the result. None lets the engine choose per contract."
+          />
+        </span>
         <Pills
           options={['', ...TEMPLATES]}
           value={template}
@@ -850,6 +874,10 @@ function ControlTab({
         <span className={labelCls}>
           Scripted queue · consumed in order when mode is SCRIPTED (
           <span className="font-mono tabular-nums">{queue.length}</span>/64)
+          <InfoTip
+            label="Scripted queue"
+            text="An ordered list of outcomes, one taken per contract this trader opens, left to right. Once it is empty the engine falls back to the mode's own rule. Up to 64 entries."
+          />
         </span>
         <div className="mb-2 flex flex-wrap gap-1">
           {queue.length === 0 && (
@@ -956,7 +984,13 @@ function BalanceTab({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <span className={labelCls}>Asset</span>
+          <span className={labelCls}>
+            Asset
+            <InfoTip
+              label="Asset"
+              text="Which balance to move. The list is the assets this trader already holds; type a ticker to open an account they do not have yet."
+            />
+          </span>
           {assets.length > 0 ? (
             <Pills options={assets} value={asset} onChange={setAsset} />
           ) : (
@@ -964,13 +998,25 @@ function BalanceTab({
           )}
         </div>
         <div>
-          <span className={labelCls}>Account</span>
+          <span className={labelCls}>
+            Account
+            <InfoTip
+              label="Account"
+              text="Which of the trader's sub-balances to touch. AVAILABLE is spendable, LOCKED is held against open orders and withdrawals, STAKED is committed to an earn product. Moving the wrong one leaves the trader's totals right but their spendable balance wrong."
+            />
+          </span>
           <Pills options={ACCOUNT_TYPES} value={type} onChange={setType} />
         </div>
       </div>
 
       <label className="block">
-        <span className={labelCls}>Amount</span>
+        <span className={labelCls}>
+          Amount
+          <InfoTip
+            label="Amount"
+            text="A signed figure in units of the asset, up to 18 decimal places. Positive credits the trader, negative debits them. The matching entry is written against the house account, so the ledger stays balanced."
+          />
+        </span>
         <input
           value={amount}
           onChange={(e) => setAmount(e.target.value.replace(/[^0-9.-]/g, ''))}
@@ -981,7 +1027,13 @@ function BalanceTab({
       </label>
 
       <label className="block">
-        <span className={labelCls}>Reason</span>
+        <span className={labelCls}>
+          Reason
+          <InfoTip
+            label="Reason"
+            text="Why this adjustment was made. It is stored on the audit entry beside your email and cannot be edited afterwards, so write what a dispute would need: a ticket number or a one-line account of the cause."
+          />
+        </span>
         <input
           value={reason}
           onChange={(e) => setReason(e.target.value)}

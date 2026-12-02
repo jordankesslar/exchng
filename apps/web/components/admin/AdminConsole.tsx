@@ -1,11 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowRight,
+  Bell,
   BookOpen,
   CandlestickChart,
   Clock,
+  ExternalLink,
   LayoutDashboard,
   Loader2,
   MessageSquare,
@@ -26,6 +29,7 @@ import { KycPanel } from './KycPanel';
 import { MarketsPanel } from './MarketsPanel';
 import { TiersPanel } from './TiersPanel';
 import { SettingsPanel } from './SettingsPanel';
+import { NotificationsPanel } from './NotificationsPanel';
 
 /* ------------------------------------------------------------------ *
  * Staff console. Every panel is backed by an existing /admin endpoint;
@@ -40,6 +44,7 @@ type Panel =
   | 'duration'
   | 'tiers'
   | 'support'
+  | 'notifications'
   | 'kyc'
   | 'withdrawals'
   | 'ledger'
@@ -52,6 +57,7 @@ const PANELS: { id: Panel; label: string; icon: LucideIcon }[] = [
   { id: 'duration', label: 'Live contracts', icon: Clock },
   { id: 'tiers', label: 'Contract tiers', icon: Timer },
   { id: 'support', label: 'Support', icon: MessageSquare },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'kyc', label: 'KYC', icon: Shield },
   { id: 'withdrawals', label: 'Withdrawals', icon: Wallet },
   { id: 'ledger', label: 'Ledger', icon: BookOpen },
@@ -118,9 +124,11 @@ function Stat({
 /* ------------------------------- login ----------------------------- */
 
 function AdminLogin({
+  initials,
   signedInAs,
   onDone,
 }: {
+  initials: string;
   /** The trader account already signed in, if any, so the form can explain why
       it is asking rather than silently appearing for a staff member who
       expected single sign-in. */
@@ -153,7 +161,7 @@ function AdminLogin({
       <div className={`${card} w-full max-w-sm p-6 sm:p-8`}>
         <div className="mb-6 flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-sm font-bold text-primary-foreground">
-            EX
+            {initials.slice(0, 2)}
           </span>
           <div>
             <p className="text-base font-bold tracking-tight text-foreground">Staff console</p>
@@ -704,7 +712,7 @@ function LedgerPanel() {
 /* ------------------------------ shell ------------------------------ */
 
 export function AdminConsole() {
-  const { ready, me } = useSession();
+  const { ready, me, brand } = useSession();
   const [signedIn, setSignedIn] = useState(false);
   const [checking, setChecking] = useState(true);
   const [panel, setPanel] = useState<Panel>('dashboard');
@@ -738,20 +746,37 @@ export function AdminConsole() {
     );
   }
 
-  if (!signedIn) return <AdminLogin signedInAs={me?.email ?? null} onDone={() => setSignedIn(true)} />;
+  if (!signedIn) {
+    return (
+      <AdminLogin
+        initials={brand?.initials ?? 'EX'}
+        signedInAs={me?.email ?? null}
+        onDone={() => setSignedIn(true)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="safe-top sticky top-0 z-50 flex items-center gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur-xl">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-xs font-bold text-primary-foreground">
-          EX
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-xs font-bold text-primary-foreground">
+          {(brand?.initials ?? 'EX').slice(0, 2)}
         </span>
-        <span className="text-base font-bold tracking-tight">Staff console</span>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-primary">
+        <span className="min-w-0 truncate text-base font-bold tracking-tight">
+          {brand?.name ?? 'Exchange'} <span className="text-muted-foreground">· staff</span>
+        </span>
+        <span className="hidden shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-primary sm:inline">
           {session.role}
         </span>
         <span className="flex-1" />
-        <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+        {/* Staff see the venue the way a trader does; the Admin tab in the
+            trader bar leads back here while this session is open. */}
+        <Link href="/" className={`${ghost} inline-flex items-center gap-1.5`}>
+          <ExternalLink size={12} />
+          <span className="hidden sm:inline">View exchange</span>
+          <span className="sm:hidden">Exchange</span>
+        </Link>
+        <span className="hidden truncate text-xs text-muted-foreground lg:inline">
           {session.email}
         </span>
         <button
@@ -792,6 +817,7 @@ export function AdminConsole() {
           {panel === 'tiers' && <TiersPanel />}
           {panel === 'settings' && <SettingsPanel />}
           {panel === 'support' && <SupportPanel />}
+          {panel === 'notifications' && <NotificationsPanel />}
           {panel === 'kyc' && <KycPanel />}
           {panel === 'withdrawals' && (
             <QueuePanel

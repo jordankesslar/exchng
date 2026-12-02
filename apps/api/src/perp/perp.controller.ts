@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
 import { perpCloseSchema, perpOpenSchema } from '@exchange/contracts';
 import { CurrentUser, type AuthUser } from '../common/auth.guard';
 import { zod } from '../common/zod.pipe';
@@ -28,6 +28,11 @@ export class PerpController {
   @Get('positions')
   async positions(@CurrentUser() user: AuthUser) {
     return { items: await this.perp.list(user.id) };
+  }
+
+  @Get('history')
+  async history(@CurrentUser() user: AuthUser, @Query('take') take?: string) {
+    return { items: await this.perp.history(user.id, Number(take ?? 100)) };
   }
 
   @Delete('positions/:id')

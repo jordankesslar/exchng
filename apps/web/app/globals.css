@@ -33,6 +33,12 @@
   --color-accent: hsl(var(--accent));
   --color-accent-foreground: hsl(var(--accent-foreground));
 
+  /* The operator's second brand colour. `--accent` above is a neutral surface
+     step that Tailwind's bg-accent relies on, so the brand hue gets its own
+     token rather than overwriting it. */
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
+
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
 
@@ -97,6 +103,10 @@
   --destructive-foreground: 0 0% 100%;
   --ring: 42 78% 52%;
   --radius: 1.125rem;
+
+  /* Overwritten at runtime from brand.accentColor (see BrandTheme). */
+  --brand: 160 84% 48%;
+  --brand-foreground: 0 0% 0%;
 
   --success: 142 71% 45%;
   --success-foreground: 0 0% 100%;
@@ -393,6 +403,102 @@
 }
 
 /* ============================================================
+   CONTRACT OVERLAY — the open duration contract drawn on the chart
+
+   A fixed-time contract is a bet on which side of one price the market
+   sits when a clock runs out, so the overlay has to say three things at
+   a glance: where that price is, which side wins, and how long is left.
+   Each part animates in once, in that order, so opening a position
+   reads as an event rather than a redraw.
+   ============================================================ */
+@keyframes contractZoneIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes contractLineDraw {
+  from {
+    stroke-dashoffset: var(--draw-length, 1200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes contractMarkIn {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--mark-from, -14px)) scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes contractPulse {
+  0% {
+    r: 5;
+    opacity: 0.5;
+  }
+  70% {
+    r: 17;
+    opacity: 0;
+  }
+  100% {
+    r: 17;
+    opacity: 0;
+  }
+}
+@keyframes contractChipIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.contract-zone {
+  animation: contractZoneIn 520ms ease-out both;
+}
+.contract-entry-line {
+  /* The dash pattern is the line's own style, so the draw-in animates the
+     offset of a solid overlay copy rather than this dashed one. */
+  animation: contractZoneIn 320ms ease-out both;
+}
+.contract-sweep {
+  animation: contractLineDraw 620ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+.contract-mark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: contractMarkIn 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.contract-pulse {
+  animation: contractPulse 1.6s ease-out infinite;
+}
+.contract-chip {
+  animation: contractChipIn 420ms ease-out both;
+}
+.contract-delay-1 {
+  animation-delay: 120ms;
+}
+.contract-delay-2 {
+  animation-delay: 260ms;
+}
+.contract-delay-3 {
+  animation-delay: 400ms;
+}
+
+/* ============================================================
    TEXTURE — a faint blueprint grid, only behind the hero
    ============================================================ */
 .dot-grid {
@@ -433,7 +539,17 @@ html:not(.dark) .lucide {
   }
   .shimmer::after,
   .tick-up,
-  .tick-down {
+  .tick-down,
+  .contract-zone,
+  .contract-entry-line,
+  .contract-sweep,
+  .contract-mark,
+  .contract-pulse,
+  .contract-chip {
     animation: none;
+  }
+  /* Without the draw-in the dash offset must not be left mid-animation. */
+  .contract-sweep {
+    stroke-dashoffset: 0;
   }
 }

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowRightLeft, Banknote, Eye, EyeOff, History, Wallet } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useTheme } from '@/lib/theme';
+import { useSession } from '@/lib/session';
 import { accentRamp, type AccentRamp } from '@/lib/accentRamp';
 import { Velaris } from '@/components/ui/velaris';
 import { Logo } from '../layout/Logo';
@@ -36,13 +37,20 @@ export function IlluminatedHero({
   onToggleHideBalances: () => void;
 }) {
   const { isDark, accent } = useTheme();
+  const { brand } = useSession();
   const [ramp, setRamp] = useState<AccentRamp | null>(null);
+  // The brand's primary colour is what --primary resolves to unless a visitor
+  // picked their own accent, so an operator changing it has to re-read the
+  // ramp. A microtask defers the read until BrandTheme has written the new
+  // variables, since both run from the same brand change.
+  const brandPrimary = brand?.primaryColor ?? '';
 
   // The ramp is read from the live CSS variables, so it has to be computed in
-  // the browser and recomputed whenever the theme or accent changes.
+  // the browser and recomputed whenever the theme, accent or brand changes.
   useEffect(() => {
-    setRamp(accentRamp(isDark));
-  }, [isDark, accent]);
+    const id = requestAnimationFrame(() => setRamp(accentRamp(isDark)));
+    return () => cancelAnimationFrame(id);
+  }, [isDark, accent, brandPrimary]);
 
   const body = (
     <div className="relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-12 md:py-16 lg:grid-cols-[1.1fr_0.9fr]">
@@ -140,7 +148,7 @@ export function IlluminatedHero({
 
   return (
     <Velaris
-      key={`${isDark ? 'dark' : 'light'}-${accent}`}
+      key={`${isDark ? 'dark' : 'light'}-${accent}-${brandPrimary}`}
       bg={ramp.bg}
       colors={ramp.colors}
       speed={1.1}

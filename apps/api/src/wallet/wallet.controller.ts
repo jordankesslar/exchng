@@ -22,7 +22,21 @@ export class WalletController {
   coins() {
     return this.prisma.coin.findMany({
       where: { enabled: true },
-      select: { id: true, symbol: true, name: true, decimals: true, logoUrl: true, depositEnabled: true, withdrawEnabled: true, minWithdraw: true, withdrawFee: true },
+      select: {
+        id: true,
+        symbol: true,
+        name: true,
+        decimals: true,
+        logoUrl: true,
+        depositEnabled: true,
+        withdrawEnabled: true,
+        minDeposit: true,
+        minWithdraw: true,
+        withdrawFee: true,
+        withdrawFeeBps: true,
+        maxWithdraw: true,
+        maintenance: true,
+      },
       orderBy: { marketCapRank: 'asc' },
     });
   }

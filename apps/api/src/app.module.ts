@@ -37,6 +37,9 @@ import { AdminController } from './admin/admin.controller';
 import { AdminUsersController } from './admin/admin-users.controller';
 import { AdminAuthController } from './admin/admin-auth.controller';
 import { AdminSettingsController } from './admin/admin-settings.controller';
+import { AdminNotificationsController } from './admin/admin-notifications.controller';
+import { NotificationsService } from './notifications/notifications.service';
+import { NotificationsController } from './notifications/notifications.controller';
 import { SupportService } from './support/support.service';
 import { SupportController, AdminSupportController } from './support/support.controller';
 import { HealthController } from './health.controller';
@@ -55,12 +58,14 @@ import { HealthController } from './health.controller';
     WalletController,
     KycController,
     StakingController,
+    NotificationsController,
     SupportController,
     AdminSupportController,
     AdminAuthController,
     AdminController,
     AdminUsersController,
     AdminSettingsController,
+    AdminNotificationsController,
   ],
   providers: [
     PrismaService,
@@ -81,6 +86,7 @@ import { HealthController } from './health.controller';
     WalletService,
     KycService,
     StakingService,
+    NotificationsService,
     SupportService,
     AdminService,
     AdminGuard,

@@ -535,26 +535,50 @@ export class DurationService {
     return Promise.all(rows.map((row) => this.view(row.id)));
   }
 
-  async history(userId: string, take = 50) {
+  /**
+   * Settled contracts, newest first.
+   *
+   * The row carries the whole lifecycle — tier, both prices, the move in bps
+   * and both timestamps — because the trader's history table shows all of it,
+   * and recomputing a move client-side from two rounded strings drifts from
+   * what the ledger actually paid.
+   */
+  async history(userId: string, take = 100) {
     const rows = await this.prisma.durationPosition.findMany({
       where: { userId, status: { in: ['WON', 'LOST', 'CLOSED_EARLY', 'CANCELLED'] } },
       orderBy: { settledAt: 'desc' },
-      take,
-      include: { pair: true },
+      take: Math.min(Math.max(take, 1), 200),
+      include: { pair: true, tier: true },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      symbol: row.pair.symbol,
-      direction: row.direction,
-      stake: row.stake.toFixed(),
-      entryPrice: row.entryPrice.toFixed(),
-      settlementPrice: row.settlementPrice?.toFixed() ?? null,
-      pnl: row.pnl.toFixed(),
-      status: row.status,
-      rigged: row.rigged,
-      template: row.template,
-      settledAt: row.settledAt,
-    }));
+    return rows.map((row) => {
+      const entry = dec(row.entryPrice.toString());
+      const settle = row.settlementPrice ? dec(row.settlementPrice.toString()) : null;
+      const stake = dec(row.stake.toString());
+      const pnl = dec(row.pnl.toString());
+      return {
+        id: row.id,
+        symbol: row.pair.symbol,
+        tierLabel: row.tier?.label ?? '—',
+        durationSeconds: row.tier?.durationSeconds ?? null,
+        direction: row.direction,
+        stake: stake.toFixed(),
+        entryPrice: entry.toFixed(),
+        settlementPrice: settle?.toFixed() ?? null,
+        // Signed move of the market itself, independent of the side taken.
+        moveBps:
+          settle && !entry.isZero() ? settle.minus(entry).div(entry).mul(10_000).toFixed(2) : null,
+        pnl: pnl.toFixed(),
+        roeBps: stake.isZero() ? '0' : pnl.div(stake).mul(10_000).toFixed(2),
+        payout: stake.plus(pnl).toFixed(),
+        status: row.status,
+        rigged: row.rigged,
+        template: row.template,
+        decimals: row.pair.priceDecimals,
+        openedAt: row.opensAt,
+        expiresAt: row.expiresAt,
+        settledAt: row.settledAt,
+      };
+    });
   }
 
   /** Live monitor feed for the admin duration console. */

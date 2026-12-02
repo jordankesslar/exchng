@@ -42,17 +42,46 @@ export class WalletService {
   networks(coinId: string) {
     return this.prisma.network.findMany({
       where: { coinId, enabled: true },
-      select: { id: true, name: true, chain: true, requiredConfirmations: true },
+      // chainId and the token contract are shown on the deposit screen so a
+      // trader can check they are on the right chain before sending.
+      select: {
+        id: true,
+        name: true,
+        chain: true,
+        chainId: true,
+        contractAddress: true,
+        requiredConfirmations: true,
+      },
     });
   }
 
-  deposits(userId: string) {
-    return this.prisma.deposit.findMany({
+  /**
+   * The trader's deposit history, flattened.
+   *
+   * The raw rows carry whole Coin and Network records, which the wallet screen
+   * does not need and which bury the three fields it does: which asset, how
+   * far through confirmation, and when. Shaping it here keeps the client from
+   * reaching into relations to find a ticker.
+   */
+  async deposits(userId: string) {
+    const rows = await this.prisma.deposit.findMany({
       where: { userId },
-      include: { coin: true, network: true },
+      include: { coin: { select: { symbol: true } }, network: { select: { name: true, requiredConfirmations: true } } },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    return rows.map((row) => ({
+      id: row.id,
+      asset: row.coin.symbol,
+      network: row.network.name,
+      amount: row.amount.toFixed(),
+      confirmations: row.confirmations,
+      requiredConfirmations: row.network.requiredConfirmations,
+      status: row.status,
+      txHash: row.txHash,
+      creditedAt: row.creditedAt,
+      createdAt: row.createdAt,
+    }));
   }
 
   /**
@@ -253,13 +282,29 @@ export class WalletService {
     });
   }
 
-  withdrawals(userId: string) {
-    return this.prisma.withdrawal.findMany({
+  async withdrawals(userId: string) {
+    const rows = await this.prisma.withdrawal.findMany({
       where: { userId },
-      include: { coin: true, network: true },
+      include: { coin: { select: { symbol: true } }, network: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+    return rows.map((row) => ({
+      id: row.id,
+      asset: row.coin.symbol,
+      network: row.network.name,
+      amount: row.amount.toFixed(),
+      fee: row.fee.toFixed(),
+      address: row.address,
+      memo: row.memo,
+      status: row.status,
+      txHash: row.txHash,
+      // Whether the email step is still outstanding is the one thing a trader
+      // asks about a pending withdrawal, so it is on the row.
+      emailConfirmed: row.emailConfirmedAt !== null,
+      rejectReason: row.rejectReason,
+      createdAt: row.createdAt,
+    }));
   }
 
   addressBook(userId: string) {

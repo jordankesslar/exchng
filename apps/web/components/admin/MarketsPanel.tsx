@@ -419,31 +419,49 @@ function PairModal({
     <Modal title={pair.symbol} subtitle="Listing parameters" onClose={onClose}>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Price decimals" hint="0–12">
+          <Field
+            label="Price decimals"
+            hint="How many decimal places prices are shown and matched at, 0 to 12. Too few on a cheap coin makes every price look identical; too many on an expensive one is noise."
+          >
             <Num
               value={draft.priceDecimals}
               onChange={(v) => setDraft({ ...draft, priceDecimals: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Quantity decimals" hint="0–12">
+          <Field
+            label="Quantity decimals"
+            hint="How finely a trader can size an order, 0 to 12. Set it from the coin's real precision — 8 for BTC, 2 for a stablecoin."
+          >
             <Num
               value={draft.qtyDecimals}
               onChange={(v) => setDraft({ ...draft, qtyDecimals: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Minimum order size">
+          <Field
+            label="Minimum order size"
+            hint="The smallest order accepted, in units of the base coin. Orders under it are refused outright."
+          >
             <Text mono value={draft.minQty} onChange={(v) => setDraft({ ...draft, minQty: v })} />
           </Field>
-          <Field label="Maximum order size">
+          <Field
+            label="Maximum order size"
+            hint="The largest single order accepted, in units of the base coin. It caps the venue's exposure to one trade."
+          >
             <Text mono value={draft.maxQty} onChange={(v) => setDraft({ ...draft, maxQty: v })} />
           </Field>
-          <Field label="Spread (bps)" hint="0–300">
+          <Field
+            label="Spread (bps)"
+            hint="The gap between the buy and sell price, in basis points — 100 bps is 1%. This is the venue's margin on the pair. 0 to 300."
+          >
             <Num
               value={draft.spreadBps}
               onChange={(v) => setDraft({ ...draft, spreadBps: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Max leverage" hint="0–125">
+          <Field
+            label="Max leverage"
+            hint="The highest multiple a trader may take on a perpetual position here, 0 to 125. Higher leverage means a smaller move liquidates them."
+          >
             <Num
               value={draft.maxLeverage}
               onChange={(v) => setDraft({ ...draft, maxLeverage: Number(v) || 0 })}
@@ -454,28 +472,31 @@ function PairModal({
         <div className="grid gap-2 sm:grid-cols-2">
           <Toggle
             label="Listed"
-            hint="Off removes it from every market board"
+            hint="Off removes the pair from every market board and from search. Positions already open in it are untouched."
             checked={draft.enabled}
             onChange={(v) => setDraft({ ...draft, enabled: v })}
           />
           <Toggle
             label="Maintenance"
-            hint="Visible but refuses new orders"
+            hint="The pair stays visible with its price, but new orders are refused with a maintenance message. Use this instead of unlisting during a short upstream problem."
             checked={draft.maintenance}
             onChange={(v) => setDraft({ ...draft, maintenance: v })}
           />
           <Toggle
             label="Spot"
+            hint="Allows immediate buy and sell of the base coin in this pair."
             checked={draft.spotEnabled}
             onChange={(v) => setDraft({ ...draft, spotEnabled: v })}
           />
           <Toggle
             label="Perpetuals"
+            hint="Allows leveraged positions on this pair, up to the max leverage above."
             checked={draft.perpEnabled}
             onChange={(v) => setDraft({ ...draft, perpEnabled: v })}
           />
           <Toggle
             label="Duration contracts"
+            hint="Allows fixed-time up or down contracts on this pair, using the tiers set up under Contract tiers."
             checked={draft.durationEnabled}
             onChange={(v) => setDraft({ ...draft, durationEnabled: v })}
           />
@@ -539,47 +560,71 @@ function CoinModal({
     <Modal title={`${coin.symbol} · ${coin.name}`} subtitle="Asset and transfer limits" onClose={onClose}>
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Display name">
+          <Field
+            label="Display name"
+            hint="The coin's full name as traders see it, for example Bitcoin. The ticker symbol is fixed once the coin is listed."
+          >
             <Text value={draft.name} maxLength={40} onChange={(v) => setDraft({ ...draft, name: v })} />
           </Field>
-          <Field label="CoinGecko id" hint="Used to fetch the upstream price">
+          <Field
+            label="CoinGecko id"
+            hint="The coin's id on CoinGecko, such as “bitcoin” — not the ticker. This is how the venue fetches the upstream price, so a wrong id means no price at all for this coin."
+          >
             <Text
               mono
               value={draft.coingeckoId}
               onChange={(v) => setDraft({ ...draft, coingeckoId: v })}
             />
           </Field>
-          <Field label="Minimum deposit">
+          <Field
+            label="Minimum deposit"
+            hint="Deposits below this are ignored rather than credited, in units of the coin. Set it above the network fee so dust does not cost more to process than it is worth."
+          >
             <Text mono value={draft.minDeposit} onChange={(v) => setDraft({ ...draft, minDeposit: v })} />
           </Field>
-          <Field label="Minimum withdrawal">
+          <Field
+            label="Minimum withdrawal"
+            hint="The smallest withdrawal a trader may request, in units of the coin."
+          >
             <Text
               mono
               value={draft.minWithdraw}
               onChange={(v) => setDraft({ ...draft, minWithdraw: v })}
             />
           </Field>
-          <Field label="Withdrawal fee" hint="Flat, in units of the coin">
+          <Field
+            label="Withdrawal fee"
+            hint="A flat fee per withdrawal, in units of the coin. It normally covers the network fee the venue pays to send the transaction."
+          >
             <Text
               mono
               value={draft.withdrawFee}
               onChange={(v) => setDraft({ ...draft, withdrawFee: v })}
             />
           </Field>
-          <Field label="Withdrawal fee (bps)" hint="Charged on top of the flat fee">
+          <Field
+            label="Withdrawal fee (bps)"
+            hint="A percentage fee charged on top of the flat fee, in basis points — 100 bps is 1% of the amount withdrawn. Leave at 0 to charge the flat fee only."
+          >
             <Num
               value={draft.withdrawFeeBps}
               onChange={(v) => setDraft({ ...draft, withdrawFeeBps: Number(v) || 0 })}
             />
           </Field>
-          <Field label="Maximum withdrawal" hint="0 means no cap">
+          <Field
+            label="Maximum withdrawal"
+            hint="The largest single withdrawal allowed, in units of the coin. 0 means no cap from this setting; a trader's own daily and monthly limits still apply."
+          >
             <Text
               mono
               value={draft.maxWithdraw}
               onChange={(v) => setDraft({ ...draft, maxWithdraw: v })}
             />
           </Field>
-          <Field label="Logo URL">
+          <Field
+            label="Logo URL"
+            hint="A link to the coin's icon. Leave it empty and the venue draws the ticker's initials instead."
+          >
             <Text value={draft.logoUrl ?? ''} onChange={(v) => setDraft({ ...draft, logoUrl: v })} />
           </Field>
         </div>
@@ -587,21 +632,25 @@ function CoinModal({
         <div className="grid gap-2 sm:grid-cols-2">
           <Toggle
             label="Listed"
+            hint="Off hides the coin everywhere: no trading, no deposits, no withdrawals. Balances already held are preserved but become untradeable."
             checked={draft.enabled}
             onChange={(v) => setDraft({ ...draft, enabled: v })}
           />
           <Toggle
             label="Maintenance"
+            hint="The coin stays visible but transfers are refused with a maintenance message. The right switch for a chain halt or a node resync."
             checked={draft.maintenance}
             onChange={(v) => setDraft({ ...draft, maintenance: v })}
           />
           <Toggle
             label="Deposits"
+            hint="Off hides the deposit address and stops crediting new incoming transfers for this coin."
             checked={draft.depositEnabled}
             onChange={(v) => setDraft({ ...draft, depositEnabled: v })}
           />
           <Toggle
             label="Withdrawals"
+            hint="Off refuses new withdrawal requests for this coin. Requests already queued still need a decision under Withdrawals."
             checked={draft.withdrawEnabled}
             onChange={(v) => setDraft({ ...draft, withdrawEnabled: v })}
           />

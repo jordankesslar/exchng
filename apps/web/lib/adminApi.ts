@@ -13,14 +13,42 @@ let adminToken: string | null = null;
 let adminRole: string | null = null;
 let adminEmail: string | null = null;
 
+/**
+ * Listeners on the staff session.
+ *
+ * The trader shell shows its Admin link only while a staff session is actually
+ * open, not merely when the account could open one, so it has to be told when
+ * that changes. Module state is enough because the console and the shell are
+ * the same single-page app; a reload clears the token on purpose and the link
+ * disappears with it.
+ */
+const adminListeners = new Set<(active: boolean) => void>();
+
+function announce(): void {
+  const active = adminToken !== null;
+  for (const fn of adminListeners) fn(active);
+}
+
 export function adminSession() {
   return { token: adminToken, role: adminRole, email: adminEmail };
+}
+
+/** Whether a staff token is held right now. */
+export function adminActive(): boolean {
+  return adminToken !== null;
+}
+
+export function onAdminSession(fn: (active: boolean) => void): () => void {
+  adminListeners.add(fn);
+  fn(adminToken !== null);
+  return () => adminListeners.delete(fn);
 }
 
 export function clearAdmin(): void {
   adminToken = null;
   adminRole = null;
   adminEmail = null;
+  announce();
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -69,6 +97,7 @@ export async function adminLogin(email: string, password: string, totp: string):
   adminToken = body.accessToken;
   adminRole = body.role;
   adminEmail = body.email;
+  announce();
 }
 
 /**
@@ -93,6 +122,7 @@ export async function adminElevate(): Promise<boolean> {
     adminToken = body.accessToken;
     adminRole = body.role;
     adminEmail = body.email;
+    announce();
     return true;
   } catch {
     return false;

@@ -104,14 +104,24 @@ export interface DurationPosition {
 export interface DurationHistoryRow {
   id: string;
   symbol: string;
+  tierLabel: string;
+  durationSeconds: number | null;
   direction: 'LONG' | 'SHORT';
   stake: string;
   entryPrice: string;
   settlementPrice: string | null;
+  /** Signed move of the market between entry and settlement, in bps. */
+  moveBps: string | null;
   pnl: string;
+  /** Return on the stake, in bps, as the ledger actually paid it. */
+  roeBps: string;
+  payout: string;
   status: string;
   rigged: boolean;
   template: string;
+  decimals: number;
+  openedAt: string;
+  expiresAt: string;
   settledAt: string | null;
 }
 
@@ -142,7 +152,11 @@ export interface ActiveStake {
   amount: string;
   aprBps: number;
   accrued: string;
+  claimed: string;
+  startedAt: string;
   unlocksAt: string;
+  lockDays: number;
+  earlyPenaltyBps: number;
   autoCompound: boolean;
 }
 

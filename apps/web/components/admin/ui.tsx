@@ -1,7 +1,7 @@
 'use client';
 
-import { Loader2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Info, Loader2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 /* Shared chrome for the staff forms. Every panel validates against the same
    zod contracts the API enforces, so the inputs below carry the same limits
@@ -17,6 +17,71 @@ export const primaryBtn =
 export const dangerBtn =
   'inline-flex items-center justify-center gap-2 rounded-2xl bg-danger px-5 py-2.5 text-sm font-semibold text-danger-foreground transition-colors hover:bg-danger/90 disabled:opacity-50';
 
+/**
+ * The explain-this button.
+ *
+ * Every control in the console gets one, because a staff console is operated by
+ * people who did not build it: a field called "Implicit TLS" or "House account"
+ * is unguessable, and a wrong guess here moves somebody's money. The text is a
+ * popover rather than a permanent caption so a dense form stays scannable, and
+ * it opens on click rather than hover so it works on a tablet too.
+ */
+export function InfoTip({ text, label }: { text: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <span ref={box} className="relative inline-flex align-middle">
+      <button
+        type="button"
+        onClick={(e) => {
+          // Info buttons sit inside <label>, whose click would focus the input
+          // and swallow the toggle.
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        aria-label={label ? `About ${label}` : 'More information'}
+        aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        className={`flex h-4 w-4 items-center justify-center rounded-full border transition-colors ${
+          open
+            ? 'border-primary bg-primary/10 text-primary'
+            : 'border-border text-muted-foreground hover:border-primary/50 hover:text-primary'
+        }`}
+      >
+        <Info size={10} strokeWidth={2.5} />
+      </button>
+      {open && (
+        <span
+          id={id}
+          role="tooltip"
+          className="absolute left-1/2 top-full z-[70] mt-1.5 w-60 -translate-x-1/2 rounded-xl border border-border bg-popover px-3 py-2 text-[11px] font-normal normal-case leading-relaxed tracking-normal text-popover-foreground shadow-xl"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function Section({
   title,
   hint,
@@ -24,6 +89,7 @@ export function Section({
   actions,
 }: {
   title: string;
+  /** Rendered behind an info button next to the heading. */
   hint?: string;
   children: ReactNode;
   actions?: ReactNode;
@@ -31,9 +97,9 @@ export function Section({
   return (
     <section className={`${card} p-4`}>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5">
           <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          {hint && <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>}
+          {hint && <InfoTip text={hint} label={title} />}
         </div>
         {actions}
       </header>
@@ -48,14 +114,17 @@ export function Field({
   children,
 }: {
   label: string;
+  /** Rendered behind an info button next to the label. */
   hint?: string;
   children: ReactNode;
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">{label}</span>
+      <span className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        {label}
+        {hint && <InfoTip text={hint} label={label} />}
+      </span>
       {children}
-      {hint && <span className="mt-1 block text-[10px] text-muted-foreground">{hint}</span>}
     </label>
   );
 }
@@ -127,8 +196,10 @@ export function Toggle({
   return (
     <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-border bg-background/40 px-3 py-2.5">
       <span className="min-w-0">
-        <span className="block text-xs font-medium text-foreground">{label}</span>
-        {hint && <span className="mt-0.5 block text-[10px] text-muted-foreground">{hint}</span>}
+        <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+          {label}
+          {hint && <InfoTip text={hint} label={label} />}
+        </span>
       </span>
       <span
         role="switch"

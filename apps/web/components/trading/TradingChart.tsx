@@ -16,6 +16,7 @@ import { subscribe } from '@/lib/ws';
 import { useTheme } from '@/lib/theme';
 import type { DurationPosition, TickerFrame } from '@/lib/types';
 import { latestFrame } from '../useLive';
+import { ContractOverlay } from './ContractOverlay';
 
 // TradingView Lightweight Charts (Apache-2.0). The in-chart attribution logo is
 // switched off via `attributionLogo`; the library's licence and notice stay with
@@ -58,13 +59,20 @@ export function TradingChart({
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const pathRef = useRef<ISeriesApi<'Line'> | null>(null);
-  const entryRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const haloRef = useRef<ISeriesApi<'Line'> | null>(null);
   const formingRef = useRef<Bar | null>(null);
 
   const { isDark } = useTheme();
   const [tf, setTf] = useState('15s');
   const [loading, setLoading] = useState(true);
   const [generated, setGenerated] = useState(0);
+  // The contract overlay needs the live chart objects, not refs, so it
+  // re-measures when the chart is rebuilt on a theme change.
+  const [apis, setApis] = useState<{
+    chart: IChartApi | null;
+    candles: ISeriesApi<'Candlestick'> | null;
+  }>({ chart: null, candles: null });
+  const [lastBar, setLastBar] = useState<UTCTimestamp | null>(null);
 
   const seconds = TIMEFRAMES.find((t) => t.value === tf)?.seconds ?? 15;
   const secondsRef = useRef(seconds);
@@ -124,6 +132,17 @@ export function TradingChart({
       borderVisible: false,
     });
 
+    // The realised path is drawn twice: a wide translucent halo under a solid
+    // core, so it stays legible where it crosses the candle bodies. Order
+    // matters — the halo is added first so the core sits on top of it.
+    haloRef.current = chart.addSeries(LineSeries, {
+      color: accentColor,
+      lineWidth: 4,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+
     pathRef.current = chart.addSeries(LineSeries, {
       color: accentColor,
       lineWidth: 2,
@@ -132,23 +151,16 @@ export function TradingChart({
       crosshairMarkerVisible: false,
     });
 
-    entryRef.current = chart.addSeries(LineSeries, {
-      color: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(15,23,42,0.35)',
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      crosshairMarkerVisible: false,
-    });
-
     chartRef.current = chart;
+    setApis({ chart, candles: candleRef.current });
     return () => {
       chart.remove();
       chartRef.current = null;
       candleRef.current = null;
       pathRef.current = null;
-      entryRef.current = null;
+      haloRef.current = null;
       formingRef.current = null;
+      setApis({ chart: null, candles: null });
     };
     // Re-created on a theme change: the library takes its palette at
     // construction, and re-applying every option piecemeal is more code than
@@ -174,6 +186,7 @@ export function TradingChart({
         const bars = (body.items ?? []).map((b) => ({ ...b, time: b.time as UTCTimestamp }));
         candleRef.current?.setData(bars);
         formingRef.current = bars.length ? (bars[bars.length - 1] as Bar) : null;
+        setLastBar(formingRef.current?.time ?? null);
         setGenerated(body.synthetic ?? 0);
         chartRef.current?.timeScale().scrollToRealTime();
       } catch {
@@ -211,20 +224,26 @@ export function TradingChart({
               close: price,
             };
 
+      const rolled = next.time !== current?.time;
       formingRef.current = next;
       candleRef.current?.update(next);
+      // Only on a bar roll: the overlay anchors a future expiry to this, and
+      // setting it per tick would re-render on every frame of the tape.
+      if (rolled) setLastBar(next.time);
     });
   }, [pairId]);
 
-  // Overlay an open contract's path and its entry line.
+  // Draw the open contract's realised path. The entry line, the winning side
+  // and the countdown are drawn by ContractOverlay, which reads the chart's own
+  // coordinates, because none of them are price series.
   useEffect(() => {
     const line = pathRef.current;
-    const entry = entryRef.current;
-    if (!line || !entry) return;
+    const halo = haloRef.current;
+    if (!line || !halo) return;
 
     if (!position || position.path.length < 2) {
       line.setData([]);
-      entry.setData([]);
+      halo.setData([]);
       return;
     }
 
@@ -240,16 +259,13 @@ export function TradingChart({
       })
       .sort((a, b) => (a.time as number) - (b.time as number));
 
-    line.applyOptions({ color: Number(position.roeBps) >= 0 ? UP : DOWN });
+    const winning =
+      position.status === 'OPEN' ? Number(position.roeBps) >= 0 : position.status === 'WON';
+    const color = winning ? UP : DOWN;
+    line.applyOptions({ color });
+    halo.applyOptions({ color: winning ? 'rgba(34,197,94,0.22)' : 'rgba(239,68,68,0.22)' });
     line.setData(pts);
-
-    const entryPrice = Number(position.entryPrice);
-    if (pts.length > 1 && Number.isFinite(entryPrice)) {
-      entry.setData([
-        { time: pts[0]!.time, value: entryPrice },
-        { time: pts[pts.length - 1]!.time, value: entryPrice },
-      ]);
-    }
+    halo.setData(pts);
   }, [position]);
 
   return (
@@ -301,6 +317,13 @@ export function TradingChart({
 
       <div className="relative min-h-0 flex-1">
         <div ref={hostRef} className="absolute inset-0" />
+        <ContractOverlay
+          chart={apis.chart}
+          series={apis.candles}
+          position={position}
+          timeframeSeconds={seconds}
+          lastBarTime={lastBar}
+        />
         {loading && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs text-muted-foreground">
             Loading {tf} candles…

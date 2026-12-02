@@ -80,7 +80,14 @@ export class StakingService {
       amount: row.amount.toFixed(),
       aprBps: row.aprBps,
       accrued: this.accrued(row).toFixed(8),
+      claimed: row.claimed.toFixed(),
+      // The earn screen charts the accrual curve, which needs both ends of the
+      // term, not just the far one. Everything between them is derivable from
+      // the amount and the rate, so no history table is involved.
+      startedAt: row.createdAt,
       unlocksAt: row.unlocksAt,
+      lockDays: row.product.lockDays,
+      earlyPenaltyBps: row.product.earlyPenaltyBps,
       autoCompound: row.autoCompound,
     }));
   }

@@ -171,6 +171,46 @@ export class PerpService {
     return out;
   }
 
+  /**
+   * Closed and liquidated positions, newest first.
+   *
+   * `list` above deliberately returns only open rows, because it recomputes a
+   * mark price per row. A settled position has nothing left to recompute: the
+   * realised PnL, close price and fees are already on the row, so this read is
+   * one query with no price lookups at all.
+   */
+  async history(userId: string, take = 100) {
+    const rows = await this.prisma.position.findMany({
+      where: { userId, status: { in: ['CLOSED', 'LIQUIDATED'] } },
+      include: { pair: true },
+      orderBy: { closedAt: 'desc' },
+      take: Math.min(Math.max(take, 1), 200),
+    });
+    return rows.map((row) => {
+      const margin = dec(row.margin.toString());
+      const pnl = dec(row.realizedPnl.toString());
+      return {
+        id: row.id,
+        symbol: row.pair.symbol,
+        side: row.side,
+        leverage: row.leverage.toFixed(),
+        qty: row.qty.toFixed(),
+        entryPrice: row.entryPrice.toFixed(),
+        closePrice: row.closePrice?.toFixed() ?? null,
+        margin: margin.toFixed(),
+        pnl: pnl.toFixed(),
+        roe: margin.isZero() ? '0' : pnl.div(margin).mul(100).toFixed(2),
+        fundingPaid: row.fundingPaid.toFixed(),
+        feePaid: row.feePaid.toFixed(),
+        status: row.status,
+        liquidated: row.status === 'LIQUIDATED',
+        marginMode: row.marginMode,
+        openedAt: row.createdAt,
+        closedAt: row.closedAt,
+      };
+    });
+  }
+
   /** Liquidation sweep: any position past its liquidation price is closed. */
   async sweep(): Promise<number> {
     const rows = await this.prisma.position.findMany({ where: { status: 'OPEN' } });

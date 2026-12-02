@@ -196,7 +196,7 @@ export function SettingsPanel() {
     <div className="space-y-4">
       <Section
         title="Brand"
-        hint="White-label identity. The trader app reads this from /settings/public on every load."
+        hint="The venue's white-label identity: name, colours and the addresses email goes out under. Saving takes effect immediately in every open tab — no redeploy, no reload."
         actions={
           <button onClick={saveBrand} disabled={busy === 'brand'} className={primaryBtn}>
             {busy === 'brand' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save brand'}
@@ -204,31 +204,46 @@ export function SettingsPanel() {
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name">
+          <Field
+            label="Name"
+            hint="The venue's name. Saving it changes the top bar, the browser tab, the sign-in screen and the sender name on every outbound email. 2 to 40 characters."
+          >
             <Text value={brand.name} maxLength={40} onChange={(v) => setBrand({ ...brand, name: v })} />
           </Field>
-          <Field label="Short name" hint="2–12 characters, used where space is tight">
+          <Field
+            label="Short name"
+            hint="2 to 12 characters, used where the full name will not fit: the logo tile, the mobile bar and the installed app icon."
+          >
             <Text
               value={brand.shortName}
               maxLength={12}
               onChange={(v) => setBrand({ ...brand, shortName: v })}
             />
           </Field>
-          <Field label="Tagline">
+          <Field
+            label="Tagline"
+            hint="One line under the name on the sign-in screen, and the page description search engines show."
+          >
             <Text
               value={brand.tagline}
               maxLength={120}
               onChange={(v) => setBrand({ ...brand, tagline: v })}
             />
           </Field>
-          <Field label="Support email">
+          <Field
+            label="Support email"
+            hint="Where traders are told to write, and the Reply-To on every email the venue sends. Use an address somebody reads."
+          >
             <Text
               type="email"
               value={brand.supportEmail}
               onChange={(v) => setBrand({ ...brand, supportEmail: v })}
             />
           </Field>
-          <Field label="Primary colour" hint="Six-digit hex; drives the accent everywhere">
+          <Field
+            label="Primary colour"
+            hint="Six-digit hex. This is the venue's main colour: buttons, active tabs, focus rings, the logo tile and the hero. Saving repaints every open tab. Text on top of it switches between black and white automatically to stay readable."
+          >
             <span className="flex items-center gap-2">
               <input
                 type="color"
@@ -243,7 +258,10 @@ export function SettingsPanel() {
               />
             </span>
           </Field>
-          <Field label="Accent colour">
+          <Field
+            label="Accent colour"
+            hint="The second brand colour, used for highlights beside the primary one. It never replaces the green and red of buy and sell, which stay fixed so a trader cannot misread a side."
+          >
             <span className="flex items-center gap-2">
               <input
                 type="color"
@@ -258,28 +276,40 @@ export function SettingsPanel() {
               />
             </span>
           </Field>
-          <Field label="Email from name">
+          <Field
+            label="Email from name"
+            hint="The display name in a trader's inbox, as in “Name <noreply@domain>”. Keep it recognisable: an unfamiliar sender is what gets a verification code marked as spam."
+          >
             <Text
               value={brand.emailFromName}
               maxLength={60}
               onChange={(v) => setBrand({ ...brand, emailFromName: v })}
             />
           </Field>
-          <Field label="Legal entity">
+          <Field
+            label="Legal entity"
+            hint="The registered company name. Used in email footers and legal pages, not in the app chrome."
+          >
             <Text
               value={brand.legalEntity}
               maxLength={120}
               onChange={(v) => setBrand({ ...brand, legalEntity: v })}
             />
           </Field>
-          <Field label="Price attribution" hint="Shown wherever market data is displayed">
+          <Field
+            label="Price attribution"
+            hint="Credit line shown wherever market data appears. Most upstream price providers require it in their terms, so check theirs before clearing this."
+          >
             <Text
               value={brand.priceAttribution}
               maxLength={120}
               onChange={(v) => setBrand({ ...brand, priceAttribution: v })}
             />
           </Field>
-          <Field label="Footer text">
+          <Field
+            label="Footer text"
+            hint="The risk notice at the bottom of the app and of outbound email. Up to 300 characters."
+          >
             <Text
               value={brand.footerText}
               maxLength={300}
@@ -304,39 +334,46 @@ export function SettingsPanel() {
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           <Toggle
             label="Spot trading"
+            hint="Buying and selling at the current price, settled immediately. Off hides the Exchange tab and refuses new spot orders; orders already placed are unaffected."
             checked={features.spot}
             onChange={(v) => setFeatures({ ...features, spot: v })}
           />
           <Toggle
             label="Futures"
+            hint="Leveraged perpetual positions. Off hides the Futures tab and refuses new positions. Open positions stay open, so close or settle them before turning this off for good."
             checked={features.futures}
             onChange={(v) => setFeatures({ ...features, futures: v })}
           />
           <Toggle
             label="Duration contracts"
+            hint="Fixed-time up or down contracts that settle after a set number of seconds. Off hides them and refuses new ones; contracts already running still settle."
             checked={features.duration}
             onChange={(v) => setFeatures({ ...features, duration: v })}
           />
           <Toggle
             label="Staking"
+            hint="Locking an asset for a yield. Off hides the Staking tab and refuses new stakes. Existing stakes keep accruing and can still be redeemed."
             checked={features.staking}
             onChange={(v) => setFeatures({ ...features, staking: v })}
           />
           <Toggle
             label="KYC required"
-            hint="Gates deposits and trading behind verification"
+            hint="On, a trader must pass identity verification before depositing or trading. Off lets anybody trade straight after sign-up, which is rarely legal for a real venue — check your obligations first."
             checked={features.kycRequired}
             onChange={(v) => setFeatures({ ...features, kycRequired: v })}
           />
           <Toggle
             label="Registration open"
-            hint="Off refuses every new sign-up"
+            hint="Off refuses every new sign-up with a clear message. Existing traders sign in as usual. Use it to close the venue to new accounts without taking it down."
             checked={features.registrationOpen}
             onChange={(v) => setFeatures({ ...features, registrationOpen: v })}
           />
         </div>
         <div className="mt-4">
-          <Field label="Maintenance banner" hint="Leave empty to show nothing. Max 200 characters.">
+          <Field
+            label="Maintenance banner"
+            hint="A strip across the top of the trader app, for planned downtime or a known issue. Leave it empty to show nothing. Up to 200 characters. It does not stop trading on its own."
+          >
             <Text
               value={features.maintenanceBanner ?? ''}
               maxLength={200}
@@ -378,7 +415,10 @@ export function SettingsPanel() {
         ) : (
           <>
             <div className="mb-4">
-              <Field label="Provider" hint="Picking one fills the host and port; credentials are still yours to enter">
+              <Field
+                label="Provider"
+                hint="Picking a provider fills in its host, port and TLS mode. The username and password are still yours to enter — they come from the provider's dashboard. Choose Custom for anything not listed."
+              >
                 <Pills
                   options={PRESETS}
                   value={smtp.preset}
@@ -395,34 +435,52 @@ export function SettingsPanel() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Host">
+              <Field
+                label="Host"
+                hint="The provider's SMTP server name, for example smtp.mailgun.org. Picking a provider above fills this in."
+              >
                 <Text mono value={smtp.host} onChange={(v) => setSmtp({ ...smtp, host: v })} />
               </Field>
-              <Field label="Port" hint="465 with TLS on, or 587 with STARTTLS">
+              <Field
+                label="Port"
+                hint="465 with implicit TLS on, or 587 with STARTTLS. Port 25 is blocked by most hosts and will time out."
+              >
                 <Num value={smtp.port} onChange={(v) => setSmtp({ ...smtp, port: Number(v) || 0 })} />
               </Field>
-              <Field label="Username">
+              <Field
+                label="Username"
+                hint="The SMTP login the provider issued. It is usually not the same as the from address, and for an API-key provider it is often a fixed word such as “api”."
+              >
                 <Text
                   mono
                   value={smtp.username ?? ''}
                   onChange={(v) => setSmtp({ ...smtp, username: v })}
                 />
               </Field>
-              <Field label="Password" hint="Stored encrypted; reads back masked">
+              <Field
+                label="Password"
+                hint="The SMTP password or API key. Stored encrypted and read back as dots — leave the dots alone to keep the saved value, or type a new one to replace it."
+              >
                 <Text
                   type="password"
                   value={smtp.password ?? ''}
                   onChange={(v) => setSmtp({ ...smtp, password: v })}
                 />
               </Field>
-              <Field label="From address" hint="Must be on a domain whose SPF and DKIM you control">
+              <Field
+                label="From address"
+                hint="The address mail is sent from. It must be on a domain whose SPF and DKIM records you control, or inboxes will treat the venue's codes and resets as spam."
+              >
                 <Text
                   type="email"
                   value={smtp.fromAddress}
                   onChange={(v) => setSmtp({ ...smtp, fromAddress: v })}
                 />
               </Field>
-              <Field label="From name">
+              <Field
+                label="From name"
+                hint="The sender name shown in the inbox. Leave it empty to fall back to the brand's email from name."
+              >
                 <Text
                   value={smtp.fromName}
                   maxLength={60}
@@ -434,7 +492,7 @@ export function SettingsPanel() {
             <div className="mt-3">
               <Toggle
                 label="Implicit TLS"
-                hint="On for port 465. Off uses STARTTLS, which is right for 587."
+                hint="On means the connection is encrypted from the first byte, which is right for port 465. Off starts in the clear and upgrades with STARTTLS, which is right for 587. The wrong one here looks like a hanging connection."
                 checked={smtp.secure}
                 onChange={(v) => setSmtp({ ...smtp, secure: v })}
               />
@@ -442,7 +500,10 @@ export function SettingsPanel() {
 
             <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
               <span className="min-w-[200px] flex-1">
-                <Field label="Send a test message to">
+                <Field
+                  label="Send a test message to"
+                  hint="Sends one real email through the settings above, using the saved values — save first, then test. Check the spam folder too: landing there means SPF or DKIM is still missing."
+                >
                   <input
                     type="email"
                     value={testTo}
@@ -484,7 +545,10 @@ export function SettingsPanel() {
         }
       >
         <div className="max-w-xs">
-          <Field label="Poll interval (seconds)" hint="Between 5 and 300. Lower means more upstream calls.">
+          <Field
+            label="Poll interval (seconds)"
+            hint="How often the venue asks its upstream provider for fresh prices. Between 5 and 300. Lower feels more live but burns through a provider's rate limit, and being rate-limited shows traders stale prices."
+          >
             <Num value={poll} onChange={setPoll} min={5} max={300} />
           </Field>
         </div>

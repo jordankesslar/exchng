@@ -2,13 +2,14 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { fmtAmount, fmtUsd } from '@/lib/format';
 import { usePairs } from '../usePairs';
 import { useTickers } from '../useLive';
 import { useBalances, useValuedBalances } from '../useBalances';
 import { CryptoIcon } from '../crypto/CryptoIcon';
+import { DepositPanel } from './DepositPanel';
 
 interface Coin {
   id: string;
@@ -28,18 +29,16 @@ interface Network {
   requiredConfirmations: number;
   enabled?: boolean;
 }
-interface DepositAddress {
-  address: string;
-  memo?: string | null;
-  network?: string;
-}
 interface Movement {
   id: string;
   asset?: string;
+  network?: string;
   amount: string;
   status: string;
   txHash?: string | null;
   address?: string | null;
+  emailConfirmed?: boolean;
+  rejectReason?: string | null;
   createdAt: string;
 }
 
@@ -51,7 +50,6 @@ const ERRORS: Record<string, string> = {
   BAD_TOTP: 'Two-factor code rejected',
   NO_ADDRESS: 'No deposit address is configured for this network',
   ADDRESS_UNAVAILABLE: 'No deposit address is configured for this network',
-  CLAIM_DISABLED: 'The demo faucet is disabled here',
 };
 
 function codeOf(err: unknown) {
@@ -82,13 +80,11 @@ export function WalletView() {
   const [coinId, setCoinId] = useState('');
   const [networks, setNetworks] = useState<Network[]>([]);
   const [networkId, setNetworkId] = useState('');
-  const [address, setAddress] = useState<DepositAddress | null>(null);
   const [deposits, setDeposits] = useState<Movement[]>([]);
   const [withdrawals, setWithdrawals] = useState<Movement[]>([]);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const [amount, setAmount] = useState('');
   const [dest, setDest] = useState('');
@@ -121,7 +117,6 @@ export function WalletView() {
 
   useEffect(() => {
     if (!coinId) return;
-    setAddress(null);
     setNetworkId('');
     api
       .get<Network[]>(`/wallet/networks?coinId=${coinId}`)
@@ -131,18 +126,6 @@ export function WalletView() {
       })
       .catch(() => setNetworks([]));
   }, [coinId]);
-
-  useEffect(() => {
-    if (!coinId || !networkId) return;
-    setError('');
-    api
-      .get<DepositAddress>(`/wallet/deposit-address?coinId=${coinId}&networkId=${networkId}`)
-      .then(setAddress)
-      .catch((err) => {
-        setAddress(null);
-        setError(ERRORS[codeOf(err)] ?? 'No deposit address available');
-      });
-  }, [coinId, networkId]);
 
   const network = networks.find((n) => n.id === networkId) ?? null;
 
@@ -157,28 +140,6 @@ export function WalletView() {
     if (totp.trim().length !== 6) return 'Enter your six-digit code';
     return '';
   }, [coin, amount, available, dest, totp]);
-
-  async function claim() {
-    if (!coinId || !networkId) return;
-    setBusy(true);
-    setError('');
-    setMsg('');
-    try {
-      await api.post('/wallet/deposits/claim', {
-        coinId,
-        networkId,
-        txHash: `demo-${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`,
-        amount: '1',
-      });
-      setMsg(`Credited 1 ${coin?.symbol ?? ''} from the demo faucet`);
-      await loadMovements();
-      setRefresh((n) => n + 1);
-    } catch (err) {
-      setError(ERRORS[codeOf(err)] ?? 'Could not credit');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function withdraw() {
     if (withdrawError || !coin || !network) return;
@@ -202,17 +163,6 @@ export function WalletView() {
       setError(ERRORS[codeOf(err)] ?? 'Withdrawal rejected');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function copyAddress() {
-    if (!address?.address) return;
-    try {
-      await navigator.clipboard.writeText(address.address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard denied — the address is visible to select by hand */
     }
   }
 
@@ -275,6 +225,14 @@ export function WalletView() {
         ))}
       </div>
 
+      {/* Deposits get their own screen: picking an asset and a chain, the
+          address as a QR, and the confirmations behind each incoming transfer.
+          Withdrawals and history keep the compact form below. */}
+      {tab === 'deposit' && (
+        <DepositPanel coins={coins} onCredited={() => setRefresh((n) => n + 1)} />
+      )}
+
+      {tab !== 'deposit' && (
       <div className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
         {tab !== 'history' && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -322,62 +280,6 @@ export function WalletView() {
               </div>
             </div>
           </div>
-        )}
-
-        {tab === 'deposit' && (
-          <>
-            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3">
-              <div className="flex items-start justify-between gap-3">
-                <span className="text-[11px] text-muted-foreground">Deposit address</span>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-mono text-xs text-foreground">
-                    {address?.address ?? '—'}
-                  </span>
-                  {address?.address && (
-                    <button
-                      onClick={copyAddress}
-                      aria-label="Copy address"
-                      className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
-                    </button>
-                  )}
-                </span>
-              </div>
-              {address?.memo && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-muted-foreground">Memo</span>
-                  <span className="font-mono text-xs text-foreground">{address.memo}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] text-muted-foreground">Confirmations required</span>
-                <span className="font-mono text-xs tabular-nums text-foreground">
-                  {network?.requiredConfirmations ?? '—'}
-                </span>
-              </div>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Send only {coin?.symbol} on {network?.name ?? 'this network'}. Anything else is lost.
-            </p>
-
-            <button
-              onClick={claim}
-              disabled={busy || !address}
-              className="inline-flex items-center justify-center rounded-xl border border-border px-4 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                `Credit 1 ${coin?.symbol ?? ''} (demo faucet)`
-              )}
-            </button>
-            <p className="text-[11px] text-muted-foreground">
-              There is no chain scanner in this build, so the faucet stands in for an observed
-              transfer. It is blocked in production.
-            </p>
-          </>
         )}
 
         {tab === 'withdraw' && (
@@ -462,13 +364,8 @@ export function WalletView() {
           </div>
         )}
 
-        {tab === 'deposit' && error && (
-          <p role="alert" className="text-xs font-medium text-danger">
-            {error}
-          </p>
-        )}
-        {tab === 'deposit' && msg && <p className="text-xs font-medium text-success">{msg}</p>}
       </div>
+      )}
     </div>
   );
 }
@@ -494,28 +391,53 @@ function MovementList({
         <p className="px-3 py-6 text-center text-xs text-muted-foreground">No {title.toLowerCase()} yet.</p>
       ) : (
         <div className="divide-y divide-border">
-          {rows.slice(0, 10).map((r) => (
-            <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2">
-              <span
-                className={`shrink-0 font-mono text-xs tabular-nums ${
-                  credit ? 'text-success' : 'text-danger'
-                }`}
-              >
-                {credit ? '+' : '−'}
-                {fmtAmount(r.amount, 8)}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-center font-mono text-[10px] text-muted-foreground">
-                {r.txHash ?? r.address ?? '—'}
-              </span>
-              <span
-                className={`shrink-0 text-[10px] font-semibold ${
-                  r.status === 'CREDITED' || r.status === 'COMPLETED'
-                    ? 'text-success'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                {r.status}
-              </span>
+          {rows.slice(0, 25).map((r) => (
+            <div key={r.id} className="px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`shrink-0 font-mono text-xs font-bold tabular-nums ${
+                    credit ? 'text-success' : 'text-danger'
+                  }`}
+                >
+                  {credit ? '+' : '−'}
+                  {fmtAmount(r.amount, 8)} {r.asset ?? ''}
+                </span>
+                <span
+                  className={`shrink-0 text-[10px] font-semibold uppercase ${
+                    r.status === 'CREDITED' || r.status === 'COMPLETED'
+                      ? 'text-success'
+                      : r.status === 'REJECTED' || r.status === 'FAILED'
+                        ? 'text-danger'
+                        : 'text-warning'
+                  }`}
+                >
+                  {r.status.toLowerCase()}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-muted-foreground">
+                  {r.network ? `${r.network} · ` : ''}
+                  {r.txHash ?? r.address ?? 'awaiting transaction'}
+                </span>
+                <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                  {new Date(r.createdAt).toLocaleString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+              {/* A pending withdrawal stalls on the email step more often than
+                  on staff review, so say which one it is waiting for. */}
+              {!credit && r.status === 'PENDING' && r.emailConfirmed === false && (
+                <p className="mt-1 text-[10px] text-warning">
+                  Waiting for the confirmation link in your email
+                </p>
+              )}
+              {r.rejectReason && (
+                <p className="mt-1 text-[10px] text-danger">{r.rejectReason}</p>
+              )}
             </div>
           ))}
         </div>

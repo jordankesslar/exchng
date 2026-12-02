@@ -1,10 +1,23 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, RotateCw } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { DurationPosition } from '@/lib/types';
+import type { DurationHistoryRow, DurationPosition } from '@/lib/types';
 import { CountdownRing } from './CountdownRing';
 import { fmtSigned, fmtUsd, mmss } from '@/lib/format';
+import {
+  Empty,
+  Scroller,
+  Side,
+  StatusText,
+  Tabs,
+  td,
+  tdMuted,
+  tdNum,
+  th,
+  when,
+} from './activity';
 
 // Live duration state comes from polling the position view: the engine advances
 // a deterministic, seeded path, so GET /duration/positions/:id recomputes the
@@ -183,6 +196,74 @@ function PositionCard({
   );
 }
 
+/* ---------------------------- settled history ---------------------- */
+
+function HistoryTable({ rows, loading }: { rows: DurationHistoryRow[]; loading: boolean }) {
+  if (rows.length === 0) {
+    return (
+      <Empty>
+        {loading ? 'Loading settled contracts…' : 'Nothing settled yet. Closed contracts land here.'}
+      </Empty>
+    );
+  }
+
+  return (
+    <Scroller>
+      <thead className="sticky top-0 bg-card">
+        <tr className="border-b border-border">
+          <th className={th}>Market</th>
+          <th className={th}>Side</th>
+          <th className={th}>Tier</th>
+          <th className={`${th} text-right`}>Stake</th>
+          <th className={`${th} text-right`}>Entry</th>
+          <th className={`${th} text-right`}>Settled at</th>
+          <th className={`${th} text-right`}>Move</th>
+          <th className={`${th} text-right`}>PnL</th>
+          <th className={`${th} text-right`}>Return</th>
+          <th className={`${th} text-right`}>Payout</th>
+          <th className={th}>Result</th>
+          <th className={th}>Closed</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border">
+        {rows.map((r) => {
+          const pnl = Number(r.pnl);
+          const tone = pnl > 0 ? 'text-success' : pnl < 0 ? 'text-danger' : 'text-muted-foreground';
+          const move = r.moveBps === null ? null : Number(r.moveBps) / 100;
+          return (
+            <tr key={r.id}>
+              <td className={`${td} font-semibold`}>{r.symbol}</td>
+              <td className={td}>
+                <Side value={r.direction} />
+              </td>
+              <td className={`${td} text-muted-foreground`}>{r.tierLabel}</td>
+              <td className={tdNum}>{fmtUsd(r.stake)}</td>
+              <td className={tdMuted}>{fmtUsd(r.entryPrice, r.decimals)}</td>
+              <td className={tdMuted}>
+                {r.settlementPrice ? fmtUsd(r.settlementPrice, r.decimals) : '—'}
+              </td>
+              <td className={`${tdNum} ${move === null ? 'text-muted-foreground' : move >= 0 ? 'text-success' : 'text-danger'}`}>
+                {move === null ? '—' : `${fmtSigned(move, 3)}%`}
+              </td>
+              <td className={`${tdNum} font-bold ${tone}`}>{fmtSigned(pnl)}</td>
+              <td className={`${tdNum} ${tone}`}>{fmtSigned(Number(r.roeBps) / 100)}%</td>
+              <td className={tdMuted}>{fmtUsd(r.payout)}</td>
+              <td className={td}>
+                <StatusText value={r.status} />
+              </td>
+              <td className={tdMuted}>{when(r.settledAt)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Scroller>
+  );
+}
+
+/* -------------------------------- panel ---------------------------- */
+
+type Tab = 'open' | 'history';
+
 export function Positions({
   positions,
   onActive,
@@ -192,29 +273,88 @@ export function Positions({
   onActive: (p: DurationPosition | null) => void;
   onSettled: (p: DurationPosition) => void;
 }) {
+  const [tab, setTab] = useState<Tab>('open');
+  const [history, setHistory] = useState<DurationHistoryRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [bump, setBump] = useState(0);
+
   const open = positions.filter((p) => p.status === 'OPEN');
-  const recent = positions.filter((p) => p.status !== 'OPEN').slice(0, 6);
+  // Contracts that settled in this session stay on the Open tab for a moment so
+  // the result is seen before the card disappears; the History tab is the full
+  // record from the server.
+  const justSettled = positions.filter((p) => p.status !== 'OPEN').slice(0, 4);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await api.get<{ items: DurationHistoryRow[] }>(
+        '/duration/history?page=1&pageSize=100',
+      );
+      setHistory(res.items ?? []);
+    } catch {
+      /* keep whatever is on screen */
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, bump]);
+
+  // A contract settling is exactly when the history gains a row.
+  const settled = useCallback(
+    (p: DurationPosition) => {
+      onSettled(p);
+      setBump((n) => n + 1);
+    },
+    [onSettled],
+  );
+
+  const wins = history.filter((r) => r.status === 'WON').length;
+  const rate = history.length > 0 ? (wins / history.length) * 100 : 0;
+  const net = history.reduce((sum, r) => sum + Number(r.pnl || 0), 0);
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <span className="text-sm font-semibold text-foreground">Positions</span>
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-          {open.length} open
-        </span>
-      </div>
+      <Tabs
+        items={[
+          { id: 'open' as Tab, label: 'Open contracts', count: open.length },
+          { id: 'history' as Tab, label: 'Closed history', count: history.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+        right={
+          <span className="flex items-center gap-2 px-1">
+            {history.length > 0 && (
+              <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground sm:inline">
+                {wins}/{history.length} won · {rate.toFixed(0)}% ·{' '}
+                <span className={net >= 0 ? 'text-success' : 'text-danger'}>{fmtSigned(net)}</span>
+              </span>
+            )}
+            <button
+              onClick={() => void load()}
+              aria-label="Reload history"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              {loading ? <Loader2 size={13} className="animate-spin" /> : <RotateCw size={13} />}
+            </button>
+          </span>
+        }
+      />
 
-      {positions.length === 0 ? (
-        <p className="px-4 py-8 text-center text-xs text-muted-foreground">
-          No contracts yet. Open one to watch it run.
-        </p>
-      ) : (
-        <div className="space-y-2 p-3">
-          {[...open, ...recent].map((p) => (
-            <PositionCard key={p.id} seed={p} onActive={onActive} onSettled={onSettled} />
-          ))}
-        </div>
-      )}
+      {tab === 'open' &&
+        (open.length === 0 && justSettled.length === 0 ? (
+          <Empty>No contract is running. Open one to watch it against the chart.</Empty>
+        ) : (
+          <div className="space-y-2 p-3">
+            {[...open, ...justSettled].map((p) => (
+              <PositionCard key={p.id} seed={p} onActive={onActive} onSettled={settled} />
+            ))}
+          </div>
+        ))}
+
+      {tab === 'history' && <HistoryTable rows={history} loading={loading} />}
     </div>
   );
 }

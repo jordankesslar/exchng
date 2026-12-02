@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { LineChart, Loader2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { ActiveStake, StakeProduct } from '@/lib/types';
 import { fmtAmount } from '@/lib/format';
 import { useBalances } from '../useBalances';
 import { CryptoIcon } from '../crypto/CryptoIcon';
+import { RoiChart } from './RoiChart';
 
 const ERRORS: Record<string, string> = {
   BELOW_MIN_STAKE: 'Below this product’s minimum',
@@ -43,6 +44,21 @@ function useAccrual(stakes: ActiveStake[]) {
   };
 }
 
+function Metric({ k, v, tone }: { k: string; v: string; tone?: 'up' | 'down' }) {
+  return (
+    <div className="rounded-xl border border-border bg-background/40 px-3 py-2">
+      <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{k}</span>
+      <span
+        className={`block font-mono text-xs font-semibold tabular-nums ${
+          tone === 'up' ? 'text-success' : tone === 'down' ? 'text-warning' : 'text-foreground'
+        }`}
+      >
+        {v}
+      </span>
+    </div>
+  );
+}
+
 export function StakingView() {
   const [products, setProducts] = useState<StakeProduct[]>([]);
   const [stakes, setStakes] = useState<ActiveStake[]>([]);
@@ -53,6 +69,7 @@ export function StakingView() {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [openStake, setOpenStake] = useState<string | null>(null);
 
   const { rows: balances } = useBalances(refresh);
 
@@ -252,6 +269,25 @@ export function StakingView() {
             </div>
           </div>
 
+          {/* The return curve for whatever is typed. Before anything is typed
+              it charts the product's minimum, so the shape of the product is
+              visible without having to commit a figure first. */}
+          <div className="mt-4">
+            <RoiChart
+              principal={amountNum > 0 ? amountNum : Number(product.minStake) || 1}
+              aprBps={product.aprBps}
+              days={product.lockDays > 0 ? product.lockDays : 365}
+              symbol={product.coin.symbol}
+              compounds={product.autoCompound}
+            />
+            {amountNum <= 0 && (
+              <p className="mt-1.5 text-[10px] text-muted-foreground">
+                Showing the minimum stake of {fmtAmount(product.minStake)} {product.coin.symbol}.
+                Enter an amount to chart your own.
+              </p>
+            )}
+          </div>
+
           {(error || (amountNum > 0 && validation)) && (
             <p role="alert" className="mt-3 text-xs font-medium text-danger">
               {error || validation}
@@ -282,32 +318,82 @@ export function StakingView() {
           <div className="divide-y divide-border">
             {stakes.map((s) => {
               const locked = new Date(s.unlocksAt).getTime() > Date.now();
+              const expanded = openStake === s.id;
+              const started = new Date(s.startedAt).getTime();
+              const termDays = s.lockDays > 0 ? s.lockDays : 365;
+              const elapsedDays = Number.isFinite(started)
+                ? Math.max(0, (Date.now() - started) / 86_400_000)
+                : 0;
               return (
-                <div key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <CryptoIcon symbol={s.asset} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{s.label}</p>
-                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {fmtAmount(s.amount)} {s.asset} · {(s.aprBps / 100).toFixed(2)}% APR
-                    </p>
+                <div key={s.id}>
+                  <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <CryptoIcon symbol={s.asset} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">{s.label}</p>
+                      <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {fmtAmount(s.amount)} {s.asset} · {(s.aprBps / 100).toFixed(2)}% APR
+                        {s.autoCompound && ' · compounding'}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-mono text-sm font-semibold tabular-nums text-success">
+                        +{accrualOf(s.id).toFixed(8)}
+                      </p>
+                      <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {locked
+                          ? `unlocks ${new Date(s.unlocksAt).toLocaleDateString()}`
+                          : 'unlocked'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setOpenStake(expanded ? null : s.id)}
+                      aria-expanded={expanded}
+                      className="flex items-center gap-1 rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                    >
+                      <LineChart size={13} />
+                      {expanded ? 'Hide' : 'Chart'}
+                    </button>
+                    <button
+                      onClick={() => redeem(s.id)}
+                      disabled={busy}
+                      className="rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
+                    >
+                      Unstake
+                    </button>
                   </div>
-                  <div className="text-right">
-                    <p className="font-mono text-sm font-semibold tabular-nums text-success">
-                      +{accrualOf(s.id).toFixed(8)}
-                    </p>
-                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {locked
-                        ? `unlocks ${new Date(s.unlocksAt).toLocaleDateString()}`
-                        : 'unlocked'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => redeem(s.id)}
-                    disabled={busy}
-                    className="rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
-                  >
-                    Unstake
-                  </button>
+
+                  {expanded && (
+                    <div className="px-4 pb-4">
+                      <RoiChart
+                        principal={Number(s.amount)}
+                        aprBps={s.aprBps}
+                        days={termDays}
+                        symbol={s.asset}
+                        compounds={s.autoCompound}
+                        elapsedDays={Math.min(elapsedDays, termDays)}
+                      />
+                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                        <Metric
+                          k="Earned so far"
+                          v={`${accrualOf(s.id).toFixed(8)} ${s.asset}`}
+                          tone="up"
+                        />
+                        <Metric
+                          k="Day of term"
+                          v={`${Math.floor(elapsedDays)} / ${termDays}`}
+                        />
+                        <Metric
+                          k={locked ? 'Early exit penalty' : 'Early exit penalty'}
+                          v={
+                            locked
+                              ? `${(s.earlyPenaltyBps / 100).toFixed(2)}% of the reward`
+                              : 'none — unlocked'
+                          }
+                          tone={locked && s.earlyPenaltyBps > 0 ? 'down' : undefined}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

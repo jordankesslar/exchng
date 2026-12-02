@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api, login as apiLogin, logout as apiLogout, tryRestoreSession } from './api';
-import { wsStart } from './ws';
+import { subscribe, wsStart } from './ws';
 import { API_URL } from './config';
 import type { Brand, Me } from './types';
 
@@ -21,6 +21,7 @@ interface SessionValue {
   login: (email: string, password: string, totp?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
+  refreshBrand: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -48,6 +49,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setMe(null);
     }
   }, []);
+
+  const refreshBrand = useCallback(async () => {
+    const next = await fetchBrand();
+    if (next) setBrand(next);
+  }, []);
+
+  /**
+   * A brand or feature change in the staff console publishes `settings.changed`
+   * on the `system` channel. Picking it up here is what makes a rename or a new
+   * primary colour land in every open tab within one frame instead of on the
+   * next reload.
+   */
+  useEffect(() => {
+    return subscribe('system', (data) => {
+      const frame = data as { type?: string; key?: string } | null;
+      if (!frame || frame.type !== 'settings.changed') return;
+      if (frame.key && !frame.key.startsWith('brand.')) return;
+      void refreshBrand();
+    });
+  }, [refreshBrand]);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,8 +106,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ ready, me, brand, login, logout, refreshMe }),
-    [ready, me, brand, login, logout, refreshMe],
+    () => ({ ready, me, brand, login, logout, refreshMe, refreshBrand }),
+    [ready, me, brand, login, logout, refreshMe, refreshBrand],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

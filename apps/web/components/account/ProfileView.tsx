@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Loader2, LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { Check, Copy, Loader2, LogOut, Shield } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
+import { adminEligible } from '@/lib/adminApi';
 import { useSession } from '@/lib/session';
 import { fmtAmount } from '@/lib/format';
 
@@ -519,6 +521,25 @@ function Statement() {
 export function ProfileView() {
   const { me, logout } = useSession();
   const [copied, setCopied] = useState(false);
+  const [staffEligible, setStaffEligible] = useState(false);
+
+  // The console link lives here, not in the navigation bar: the bar only shows
+  // an Admin tab once a staff session is actually open, so this is the way in
+  // after a reload has cleared it. The answer comes from the API, and /admin
+  // proves access again on its own.
+  useEffect(() => {
+    if (!me) {
+      setStaffEligible(false);
+      return;
+    }
+    let alive = true;
+    void adminEligible().then((ok) => {
+      if (alive) setStaffEligible(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [me]);
 
   async function copyCode() {
     if (!me?.referralCode) return;
@@ -576,13 +597,24 @@ export function ProfileView() {
             </div>
           </dl>
 
-          <button
-            onClick={() => void logout()}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-danger/40 hover:text-danger"
-          >
-            <LogOut size={14} />
-            Sign out
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              onClick={() => void logout()}
+              className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-danger/40 hover:text-danger"
+            >
+              <LogOut size={14} />
+              Sign out
+            </button>
+            {staffEligible && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <Shield size={14} />
+                Staff console
+              </Link>
+            )}
+          </div>
         </Card>
 
         <Kyc />
