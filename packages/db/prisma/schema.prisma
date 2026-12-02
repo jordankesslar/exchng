@@ -1,0 +1,921 @@
+// Exchange platform schema.
+// Money is DECIMAL(38,18) everywhere; balances are derived from journals only.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING_EMAIL
+  PENDING_KYC
+  ACTIVE
+  SUSPENDED
+  FROZEN
+  CLOSED
+}
+
+enum AccountType {
+  AVAILABLE
+  LOCKED
+  STAKED
+  FEE
+  HOUSE
+  SUSPENSE
+}
+
+enum EntrySide {
+  DEBIT
+  CREDIT
+}
+
+enum JournalKind {
+  DEPOSIT
+  WITHDRAWAL
+  WITHDRAWAL_REVERSAL
+  TRADE
+  FEE
+  FUNDING
+  DURATION_STAKE
+  DURATION_SETTLE
+  DURATION_REFUND
+  STAKING_LOCK
+  STAKING_UNLOCK
+  STAKING_REWARD
+  LIQUIDATION
+  TRANSFER
+  ADMIN_CREDIT
+  ADMIN_DEBIT
+  REVERSAL
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum OrderType {
+  LIMIT
+  MARKET
+  STOP_LIMIT
+  STOP_MARKET
+}
+
+enum TimeInForce {
+  GTC
+  IOC
+  FOK
+}
+
+enum OrderStatus {
+  NEW
+  PARTIAL
+  FILLED
+  CANCELLED
+  EXPIRED
+  REJECTED
+}
+
+enum PositionSide {
+  LONG
+  SHORT
+}
+
+enum MarginMode {
+  ISOLATED
+  CROSS
+}
+
+enum PositionStatus {
+  OPEN
+  CLOSED
+  LIQUIDATED
+}
+
+enum DurationStatus {
+  OPEN
+  WON
+  LOST
+  CLOSED_EARLY
+  CANCELLED
+}
+
+enum PathTemplate {
+  WIN_LOOKING_LOSS
+  SLOW_BLEED
+  SPIKE_AGAINST
+  DOUBLE_FAKE
+}
+
+enum Bias {
+  NEUTRAL
+  WIN
+  LOSS
+}
+
+enum OverrideMode {
+  NATURAL
+  FORCED
+  SCRIPTED
+}
+
+enum KycStatus {
+  NOT_STARTED
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  RESUBMIT_REQUIRED
+}
+
+enum DocumentType {
+  PASSPORT
+  NATIONAL_ID
+  DRIVERS_LICENSE
+}
+
+enum KycDocKind {
+  DOCUMENT_FRONT
+  DOCUMENT_BACK
+  SELFIE
+}
+
+enum ChainKind {
+  EVM
+  UTXO
+  TRON
+}
+
+enum DepositStatus {
+  PENDING
+  CONFIRMING
+  COMPLETED
+  FAILED
+}
+
+enum WithdrawalStatus {
+  PENDING
+  EMAIL_CONFIRMED
+  APPROVED
+  BROADCAST
+  COMPLETED
+  REJECTED
+  FAILED
+}
+
+enum StakeStatus {
+  ACTIVE
+  MATURED
+  REDEEMED
+  FORCE_UNSTAKED
+}
+
+enum AdminRole {
+  SUPERADMIN
+  ADMIN
+  COMPLIANCE
+  SUPPORT
+  FINANCE
+  READONLY
+}
+
+enum AddressScope {
+  SHARED
+  USER
+}
+
+enum NotificationKind {
+  SYSTEM
+  TRADE
+  KYC
+  DEPOSIT
+  WITHDRAWAL
+  SECURITY
+  STAKING
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  encrypted Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id                    String     @id @default(uuid()) @db.Uuid
+  email                 String     @unique
+  passwordHash          String
+  status                UserStatus @default(PENDING_EMAIL)
+  kycStatus             KycStatus  @default(NOT_STARTED)
+  kycTier               Int        @default(0)
+  vipLevel              Int        @default(0)
+  emailVerifiedAt       DateTime?
+  twoFactorSecret       String?
+  twoFactorEnabled      Boolean    @default(false)
+  referralCode          String     @unique
+  referredById          String?    @db.Uuid
+  referralCount         Int        @default(0)
+  language              String     @default("en")
+  timezone              String     @default("UTC")
+  country               String?
+  lastLoginAt           DateTime?
+  lastLoginIp           String?
+  failedLogins          Int        @default(0)
+  lockedUntil           DateTime?
+  dailyWithdrawLimit    Decimal    @default(0) @db.Decimal(38, 18)
+  monthlyWithdrawLimit  Decimal    @default(0) @db.Decimal(38, 18)
+  volume30d             Decimal    @default(0) @db.Decimal(38, 18)
+  watchOnly             Boolean    @default(false)
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  referredBy    User?               @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]              @relation("Referrals")
+  sessions      Session[]
+  accounts      Account[]
+  orders        Order[]
+  fills         Fill[]              @relation("TakerFills")
+  makerFills    Fill[]              @relation("MakerFills")
+  positions     Position[]
+  durations     DurationPosition[]
+  stakes        Stake[]
+  kyc           KycApplication[]
+  deposits      Deposit[]
+  withdrawals   Withdrawal[]
+  addresses     DepositAddress[]
+  addressBook   WithdrawalAddress[]
+  favorites     FavoritePair[]
+  notifications Notification[]
+  support       SupportMessage[]
+  notes         UserNote[]
+  tags          UserTag[]
+  control       TradeControl?
+  overrides     TradeOverride[]
+  tokens        AuthToken[]
+  auditLogs     AuditLog[]
+
+  @@index([status, createdAt])
+  @@index([kycStatus])
+}
+
+model AuthToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  kind      String
+  hash      String
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  ip        String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@index([expiresAt])
+}
+
+model Session {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  familyId    String    @db.Uuid
+  refreshHash String
+  ip          String?
+  userAgent   String?
+  geo         String?
+  revokedAt   DateTime?
+  lastUsedAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+}
+
+model Coin {
+  id              String    @id @default(uuid()) @db.Uuid
+  symbol          String    @unique
+  name            String
+  coingeckoId     String    @unique
+  decimals        Int       @default(8)
+  logoUrl         String?
+  enabled         Boolean   @default(true)
+  depositEnabled  Boolean   @default(true)
+  withdrawEnabled Boolean   @default(true)
+  maintenance     Boolean   @default(false)
+  minDeposit      Decimal   @default(0) @db.Decimal(38, 18)
+  minWithdraw     Decimal   @default(0) @db.Decimal(38, 18)
+  maxWithdraw     Decimal   @default(0) @db.Decimal(38, 18)
+  withdrawFee     Decimal   @default(0) @db.Decimal(38, 18)
+  withdrawFeeBps  Int       @default(0)
+  // Anchor price used by the mock provider and as a fallback when the live feed
+  // has no quote yet, so the venue never displays a market at 1.0000.
+  referencePrice  Decimal   @default(1) @db.Decimal(38, 18)
+  marketCapRank   Int?
+  createdAt       DateTime  @default(now())
+  networks        Network[]
+  addresses       DepositAddress[]
+  deposits        Deposit[]
+  withdrawals     Withdrawal[]
+  accounts        Account[]
+  basePairs       Pair[]    @relation("BaseCoin")
+  quotePairs      Pair[]    @relation("QuoteCoin")
+  stakeProducts   StakeProduct[]
+  addressBook     WithdrawalAddress[]
+}
+
+model Network {
+  id                    String              @id @default(uuid()) @db.Uuid
+  coinId                String              @db.Uuid
+  name                  String
+  chain                 ChainKind
+  chainId               String?
+  contractAddress       String?
+  requiredConfirmations Int                 @default(12)
+  enabled               Boolean             @default(true)
+  coin                  Coin                @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  addresses             DepositAddress[]
+  deposits              Deposit[]
+  withdrawals           Withdrawal[]
+  addressBook           WithdrawalAddress[]
+
+  @@unique([coinId, name])
+  @@index([coinId])
+}
+
+model DepositAddress {
+  id        String       @id @default(uuid()) @db.Uuid
+  coinId    String       @db.Uuid
+  networkId String       @db.Uuid
+  address   String
+  memo      String?
+  label     String?
+  scope     AddressScope @default(SHARED)
+  userId    String?      @db.Uuid
+  enabled   Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  coin      Coin         @relation(fields: [coinId], references: [id], onDelete: Cascade)
+  network   Network      @relation(fields: [networkId], references: [id], onDelete: Cascade)
+  user      User?        @relation(fields: [userId], references: [id])
+  deposits  Deposit[]
+
+  @@unique([networkId, address])
+  @@index([coinId, networkId, enabled])
+  @@index([userId])
+}
+
+model Deposit {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  coinId        String         @db.Uuid
+  networkId     String         @db.Uuid
+  addressId     String?        @db.Uuid
+  txHash        String
+  vout          Int            @default(0)
+  amount        Decimal        @db.Decimal(38, 18)
+  confirmations Int            @default(0)
+  status        DepositStatus  @default(PENDING)
+  creditedAt    DateTime?
+  journalId     String?        @db.Uuid
+  createdAt     DateTime       @default(now())
+  user          User           @relation(fields: [userId], references: [id])
+  coin          Coin           @relation(fields: [coinId], references: [id])
+  network       Network        @relation(fields: [networkId], references: [id])
+  address       DepositAddress? @relation(fields: [addressId], references: [id])
+
+  @@unique([txHash, vout, coinId])
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model WithdrawalAddress {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  coinId    String   @db.Uuid
+  networkId String   @db.Uuid
+  address   String
+  memo      String?
+  label     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin      Coin     @relation(fields: [coinId], references: [id])
+  network   Network  @relation(fields: [networkId], references: [id])
+
+  @@unique([userId, networkId, address])
+}
+
+model Withdrawal {
+  id               String           @id @default(uuid()) @db.Uuid
+  userId           String           @db.Uuid
+  coinId           String           @db.Uuid
+  networkId        String           @db.Uuid
+  amount           Decimal          @db.Decimal(38, 18)
+  fee              Decimal          @default(0) @db.Decimal(38, 18)
+  address          String
+  memo             String?
+  status           WithdrawalStatus @default(PENDING)
+  txHash           String?
+  emailConfirmedAt DateTime?
+  approvedById     String?          @db.Uuid
+  rejectReason     String?
+  journalId        String?          @db.Uuid
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id])
+  coin             Coin             @relation(fields: [coinId], references: [id])
+  network          Network          @relation(fields: [networkId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Account {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String?     @db.Uuid
+  coinId    String      @db.Uuid
+  type      AccountType
+  balance   Decimal     @default(0) @db.Decimal(38, 18)
+  version   Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  user      User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin      Coin        @relation(fields: [coinId], references: [id])
+  lines     LedgerLine[]
+
+  @@unique([userId, coinId, type])
+  @@index([type])
+  @@index([coinId])
+}
+
+model JournalEntry {
+  id          String      @id @default(uuid()) @db.Uuid
+  kind        JournalKind
+  ref         String      @unique
+  idempotency String      @unique
+  memo        String?
+  userId      String?     @db.Uuid
+  createdAt   DateTime    @default(now())
+  lines       LedgerLine[]
+
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+}
+
+model LedgerLine {
+  id        String       @id @default(uuid()) @db.Uuid
+  journalId String       @db.Uuid
+  accountId String       @db.Uuid
+  asset     String
+  side      EntrySide
+  amount    Decimal      @db.Decimal(38, 18)
+  createdAt DateTime     @default(now())
+  journal   JournalEntry @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account   Account      @relation(fields: [accountId], references: [id])
+
+  @@index([journalId])
+  @@index([accountId, createdAt])
+  @@index([asset, side])
+}
+
+model Pair {
+  id             String        @id @default(uuid()) @db.Uuid
+  symbol         String        @unique
+  baseCoinId     String        @db.Uuid
+  quoteCoinId    String        @db.Uuid
+  priceDecimals  Int           @default(2)
+  qtyDecimals    Int           @default(6)
+  minQty         Decimal       @default(0.0001) @db.Decimal(38, 18)
+  maxQty         Decimal       @default(1000000) @db.Decimal(38, 18)
+  maxLeverage    Int           @default(20)
+  makerBps       Int?
+  takerBps       Int?
+  spreadBps      Int           @default(6)
+  enabled        Boolean       @default(true)
+  spotEnabled    Boolean       @default(true)
+  perpEnabled    Boolean       @default(true)
+  durationEnabled Boolean      @default(true)
+  maintenance    Boolean       @default(false)
+  sortWeight     Int           @default(0)
+  createdAt      DateTime      @default(now())
+  baseCoin       Coin          @relation("BaseCoin", fields: [baseCoinId], references: [id])
+  quoteCoin      Coin          @relation("QuoteCoin", fields: [quoteCoinId], references: [id])
+  orders         Order[]
+  fills          Fill[]
+  positions      Position[]
+  durations      DurationPosition[]
+  favorites      FavoritePair[]
+
+  @@index([enabled, sortWeight])
+  @@index([baseCoinId])
+}
+
+model FavoritePair {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  pairId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pair   Pair   @relation(fields: [pairId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, pairId])
+}
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @db.Uuid
+  pairId        String      @db.Uuid
+  clientOrderId String?
+  side          OrderSide
+  type          OrderType
+  tif           TimeInForce @default(GTC)
+  status        OrderStatus @default(NEW)
+  price         Decimal?    @db.Decimal(38, 18)
+  stopPrice     Decimal?    @db.Decimal(38, 18)
+  qty           Decimal     @db.Decimal(38, 18)
+  filledQty     Decimal     @default(0) @db.Decimal(38, 18)
+  avgPrice      Decimal?    @db.Decimal(38, 18)
+  postOnly      Boolean     @default(false)
+  reduceOnly    Boolean     @default(false)
+  lockedAsset   String?
+  lockedAmount  Decimal     @default(0) @db.Decimal(38, 18)
+  rejectedReason String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id])
+  pair          Pair        @relation(fields: [pairId], references: [id])
+  takerFills    Fill[]      @relation("TakerFills")
+  makerFills    Fill[]      @relation("MakerFills")
+
+  @@unique([userId, clientOrderId])
+  @@index([pairId, status, createdAt])
+  @@index([userId, status])
+}
+
+model Fill {
+  id          String   @id @default(uuid()) @db.Uuid
+  pairId      String   @db.Uuid
+  makerOrderId String  @db.Uuid
+  takerOrderId String  @db.Uuid
+  makerUserId String   @db.Uuid
+  takerUserId String   @db.Uuid
+  price       Decimal  @db.Decimal(38, 18)
+  qty         Decimal  @db.Decimal(38, 18)
+  notional    Decimal  @db.Decimal(38, 18)
+  makerFee    Decimal  @db.Decimal(38, 18)
+  takerFee    Decimal  @db.Decimal(38, 18)
+  feeAsset    String
+  journalId   String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  pair        Pair     @relation(fields: [pairId], references: [id])
+  makerOrder  Order    @relation("MakerFills", fields: [makerOrderId], references: [id])
+  takerOrder  Order    @relation("TakerFills", fields: [takerOrderId], references: [id])
+  maker       User     @relation("MakerFills", fields: [makerUserId], references: [id])
+  taker       User     @relation("TakerFills", fields: [takerUserId], references: [id])
+
+  @@index([pairId, createdAt])
+  @@index([makerUserId, createdAt])
+  @@index([takerUserId, createdAt])
+}
+
+model Position {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @db.Uuid
+  pairId           String         @db.Uuid
+  side             PositionSide
+  marginMode       MarginMode     @default(ISOLATED)
+  leverage         Decimal        @db.Decimal(8, 2)
+  qty              Decimal        @db.Decimal(38, 18)
+  entryPrice       Decimal        @db.Decimal(38, 18)
+  margin           Decimal        @db.Decimal(38, 18)
+  liquidationPrice Decimal?       @db.Decimal(38, 18)
+  bankruptcyPrice  Decimal?       @db.Decimal(38, 18)
+  takeProfit       Decimal?       @db.Decimal(38, 18)
+  stopLoss         Decimal?       @db.Decimal(38, 18)
+  realizedPnl      Decimal        @default(0) @db.Decimal(38, 18)
+  fundingPaid      Decimal        @default(0) @db.Decimal(38, 18)
+  feePaid          Decimal        @default(0) @db.Decimal(38, 18)
+  status           PositionStatus @default(OPEN)
+  adl              Boolean        @default(false)
+  rigged           Boolean        @default(false)
+  openedBy         String         @default("USER")
+  closePrice       Decimal?       @db.Decimal(38, 18)
+  closedAt         DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  user             User           @relation(fields: [userId], references: [id])
+  pair             Pair           @relation(fields: [pairId], references: [id])
+
+  @@index([userId, status])
+  @@index([pairId, status])
+}
+
+model DurationTier {
+  id               String             @id @default(uuid()) @db.Uuid
+  label            String
+  durationSeconds  Int
+  minStake         Decimal            @db.Decimal(38, 18)
+  maxStake         Decimal            @db.Decimal(38, 18)
+  payoutMultiplier Decimal            @db.Decimal(18, 8)
+  entryFeeBps      Int                @default(0)
+  enabled          Boolean            @default(true)
+  maxConcurrent    Int                @default(5)
+  minKycTier       Int                @default(0)
+  minVipLevel      Int                @default(0)
+  position         Int                @default(0)
+  createdAt        DateTime           @default(now())
+  positions        DurationPosition[]
+
+  @@index([enabled, position])
+}
+
+model DurationPosition {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @db.Uuid
+  pairId           String         @db.Uuid
+  tierId           String         @db.Uuid
+  direction        PositionSide
+  stake            Decimal        @db.Decimal(38, 18)
+  entryPrice       Decimal        @db.Decimal(38, 18)
+  settlementPrice  Decimal?       @db.Decimal(38, 18)
+  payoutMultiplier Decimal        @db.Decimal(18, 8)
+  entryFee         Decimal        @default(0) @db.Decimal(38, 18)
+  pnl              Decimal        @default(0) @db.Decimal(38, 18)
+  status           DurationStatus @default(OPEN)
+  outcome          Bias?
+  rigged           Boolean        @default(false)
+  template         PathTemplate
+  seed             String
+  bandBps          Int
+  finalBps         Int
+  wobbleBps        Int
+  opensAt          DateTime       @default(now())
+  expiresAt        DateTime
+  settledAt        DateTime?
+  settlementKey    String?        @unique
+  journalOpenId    String?        @db.Uuid
+  journalSettleId  String?        @db.Uuid
+  createdAt        DateTime       @default(now())
+  user             User           @relation(fields: [userId], references: [id])
+  pair             Pair           @relation(fields: [pairId], references: [id])
+  tier             DurationTier   @relation(fields: [tierId], references: [id])
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}
+
+model TradeControl {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @unique @db.Uuid
+  bias           Bias         @default(NEUTRAL)
+  winProbability Int          @default(50)
+  mode           OverrideMode @default(NATURAL)
+  template       PathTemplate?
+  scriptedQueue  String[]     @default([])
+  note           String?
+  updatedById    String?      @db.Uuid
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TradeOverride {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  entity    String
+  entityId  String   @db.Uuid
+  action    String
+  before    Json?
+  after     Json?
+  actorId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([entityId])
+}
+
+model PriceInjection {
+  id        String   @id @default(uuid()) @db.Uuid
+  pairId    String   @db.Uuid
+  price     Decimal  @db.Decimal(38, 18)
+  note      String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([pairId, expiresAt])
+}
+
+model StakeProduct {
+  id              String   @id @default(uuid()) @db.Uuid
+  coinId          String   @db.Uuid
+  label           String
+  aprBps          Int
+  lockDays        Int      @default(0)
+  minStake        Decimal  @db.Decimal(38, 18)
+  maxStake        Decimal  @db.Decimal(38, 18)
+  capacity        Decimal  @db.Decimal(38, 18)
+  earlyPenaltyBps Int      @default(0)
+  autoCompound    Boolean  @default(true)
+  enabled         Boolean  @default(true)
+  visible         Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  coin            Coin     @relation(fields: [coinId], references: [id])
+  stakes          Stake[]
+
+  @@index([enabled, visible])
+}
+
+model Stake {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @db.Uuid
+  productId     String      @db.Uuid
+  amount        Decimal     @db.Decimal(38, 18)
+  aprBps        Int
+  autoCompound  Boolean     @default(false)
+  accrued       Decimal     @default(0) @db.Decimal(38, 18)
+  claimed       Decimal     @default(0) @db.Decimal(38, 18)
+  status        StakeStatus @default(ACTIVE)
+  unlocksAt     DateTime
+  lastAccrualAt DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          User        @relation(fields: [userId], references: [id])
+  product       StakeProduct @relation(fields: [productId], references: [id])
+
+  @@index([userId, status])
+  @@index([status, lastAccrualAt])
+}
+
+model Announcement {
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique
+  title       String
+  body        String
+  pinned      Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model CmsPage {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique
+  title     String
+  excerpt   String?
+  body      String
+  visible   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model LegalDocument {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String
+  version   Int      @default(1)
+  body      String
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([kind, version])
+}
+
+model EngineHeartbeat {
+  id        String   @id @default(uuid()) @db.Uuid
+  engine    String   @unique
+  status    String
+  lagMs     Int      @default(0)
+  detail    Json?
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+
+
+model AdminUser {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  passwordHash    String
+  name            String
+  role            AdminRole @default(READONLY)
+  twoFactorSecret String?
+  twoFactorEnabled Boolean  @default(true)
+  active          Boolean   @default(true)
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  auditLogs       AuditLog[]
+
+  @@index([role])
+}
+
+model AuditLog {
+  id         String     @id @default(uuid()) @db.Uuid
+  actorType  String
+  actorId    String?
+  actorEmail String?
+  action     String
+  entity     String?
+  entityId   String?
+  before     Json?
+  after      Json?
+  ip         String?
+  userAgent  String?
+  userId     String?    @db.Uuid
+  user       User?      @relation(fields: [userId], references: [id])
+  adminId    String?    @db.Uuid
+  admin      AdminUser? @relation(fields: [adminId], references: [id])
+  createdAt  DateTime   @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@index([actorId])
+}
+
+model KycApplication {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  status         KycStatus    @default(PENDING)
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime
+  country        String
+  addressLine1   String
+  addressLine2   String?
+  city           String
+  postalCode     String
+  documentType   DocumentType
+  documentNumber String
+  reasonCode     String?
+  reviewerNote   String?
+  reviewedById   String?      @db.Uuid
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents      KycDocument[]
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+model KycDocument {
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @db.Uuid
+  kind          KycDocKind
+  storageKey    String
+  contentType   String
+  sizeBytes     Int
+  scanStatus    String         @default("PENDING")
+  createdAt     DateTime       @default(now())
+  application   KycApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  kind      NotificationKind @default(SYSTEM)
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+/// One support conversation per user: every message, either direction.
+model SupportMessage {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  fromAdmin  Boolean   @default(false)
+  authorName String?
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([fromAdmin, readAt])
+}
+
+model UserNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  authorId  String?  @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserTag {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tag    String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tag])
+  @@index([tag])
+}
+

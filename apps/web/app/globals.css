@@ -1,0 +1,439 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* The theme is driven by a `dark` class on <html>, not by the OS preference,
+   so the in-app toggle is the single source of truth. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================
+   THEME BRIDGE
+   Tailwind utilities resolve to the HSL channel variables below,
+   so `.dark` and `[data-accent]` re-theme the whole app by
+   rewriting three numbers instead of restating every colour.
+   ============================================================ */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+
+  --color-danger: hsl(var(--danger));
+  --color-danger-foreground: hsl(var(--danger-foreground));
+
+  --color-info: hsl(var(--info));
+  --color-info-foreground: hsl(var(--info-foreground));
+
+  /* Trading semantics are aliases, never independent colours: buy and profit
+     are always the same green, sell and loss always the same red. */
+  --color-buy: hsl(var(--success));
+  --color-sell: hsl(var(--danger));
+  --color-profit: hsl(var(--success));
+  --color-loss: hsl(var(--danger));
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+  --radius-2xl: calc(var(--radius) + 14px);
+  --radius-3xl: calc(var(--radius) + 14px);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+/* ============================================================
+   LIGHT THEME (:root defaults)
+   The page canvas sits a step below --card so white cards read
+   as raised surfaces instead of blending into one flat expanse.
+   ============================================================ */
+:root {
+  --background: 220 18% 94%;
+  --foreground: 222 47% 11%;
+  --muted: 220 16% 90%;
+  --muted-foreground: 215 16% 45%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --border: 220 14% 87%;
+  --input: 220 14% 87%;
+  --input-bg: 220 16% 90%;
+  --primary: 42 78% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 16% 90%;
+  --secondary-foreground: 222 47% 11%;
+  --accent: 220 16% 90%;
+  --accent-foreground: 222 47% 11%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --ring: 42 78% 52%;
+  --radius: 1.125rem;
+
+  --success: 142 71% 45%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 48 96% 89%;
+  --danger: 0 84% 60%;
+  --danger-foreground: 0 0% 100%;
+  --info: 199 89% 48%;
+  --info-foreground: 0 0% 100%;
+
+  /* Set by the layout chrome so page content can clear the fixed bars. */
+  --ticker-height: 0px;
+}
+
+/* ============================================================
+   DARK THEME (.dark on <html>) — the default for this terminal
+   ============================================================ */
+.dark {
+  --background: 0 0% 4%;
+  --foreground: 0 0% 98%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 0 0% 55%;
+  --popover: 0 0% 7%;
+  --popover-foreground: 0 0% 98%;
+  --card: 0 0% 7%;
+  --card-foreground: 0 0% 98%;
+  --border: 0 0% 12%;
+  --input: 0 0% 16%;
+  --input-bg: 0 0% 16%;
+  --primary: 42 78% 52%;
+  --primary-foreground: 0 0% 0%;
+  --secondary: 0 0% 10%;
+  --secondary-foreground: 0 0% 98%;
+  --accent: 0 0% 12%;
+  --accent-foreground: 0 0% 98%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 98%;
+  --ring: 42 78% 52%;
+}
+
+/* ============================================================
+   ACCENT VARIANTS ([data-accent] on <html>)
+   One hue in both themes — only the surfaces around it change.
+   ============================================================ */
+[data-accent='amber'] {
+  --primary: 42 78% 52%;
+  --ring: 42 78% 52%;
+}
+[data-accent='blue'] {
+  --primary: 217 91% 60%;
+  --ring: 217 91% 60%;
+}
+[data-accent='violet'] {
+  --primary: 262 75% 63%;
+  --ring: 262 75% 63%;
+}
+[data-accent='cyan'] {
+  --primary: 190 80% 45%;
+  --ring: 190 80% 45%;
+}
+[data-accent='slate'] {
+  --primary: 215 20% 55%;
+  --ring: 215 20% 55%;
+}
+
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+    overscroll-behavior-x: none;
+  }
+
+  /* The rounded active pill is the intended touch feedback; the browser's
+     default grey tap flash fights it. */
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    background-color: #0a0a0a;
+    -webkit-text-size-adjust: 100%;
+  }
+  html:not(.dark) {
+    background-color: #eef0f3;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  input,
+  textarea,
+  select {
+    background-color: hsl(var(--input-bg));
+    color: hsl(var(--foreground));
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: hsl(var(--muted-foreground));
+    opacity: 0.8;
+  }
+
+  /* Every figure in the app lines up in its column. */
+  table,
+  input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ============================================================
+   SCROLLBARS — thin and unpainted, so panels own the colour
+   ============================================================ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+}
+* {
+  scrollbar-color: rgba(100, 116, 139, 0.3) transparent;
+  scrollbar-width: thin;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.2);
+  border-radius: 2px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.4);
+}
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* ============================================================
+   HERO — eclipse spheres
+   Opaque circles with an outer rim glow, like a solar eclipse.
+   ============================================================ */
+/* The x component stays in the keyframe: Tailwind v4 compiles -translate-x-1/2
+   to the same `translate` property, so a class would be overwritten here and
+   the sphere would drift off centre. */
+@keyframes onloadbgt {
+  0% {
+    translate: -50% -72%;
+    opacity: 0.3;
+  }
+  100% {
+    translate: -50% -66%;
+    opacity: 0.85;
+  }
+}
+@keyframes onloadbgb {
+  0% {
+    translate: -50% 72%;
+    opacity: 0.3;
+  }
+  100% {
+    translate: -50% 66%;
+    opacity: 0.85;
+  }
+}
+
+.sphere-dark {
+  background: radial-gradient(circle, #050505 0%, #000 70%, #000 100%);
+}
+.sphere-glow-dark-top {
+  box-shadow:
+    0 40px 80px -20px rgba(207, 155, 80, 0.5),
+    0 30px 120px 0px rgba(180, 120, 50, 0.3),
+    0 20px 200px 20px rgba(140, 80, 30, 0.2);
+}
+.sphere-glow-dark-bottom {
+  box-shadow:
+    0 -40px 80px -20px rgba(207, 155, 80, 0.5),
+    0 -30px 120px 0px rgba(180, 120, 50, 0.3),
+    0 -20px 200px 20px rgba(140, 80, 30, 0.2);
+}
+
+.sphere-light {
+  background: radial-gradient(circle, #ffffff 0%, #f4f6f8 60%, #e9ecf0 100%);
+}
+.sphere-glow-light-top {
+  box-shadow:
+    0 40px 80px -20px hsl(var(--primary) / 0.35),
+    0 30px 120px 0px hsl(var(--primary) / 0.2),
+    0 20px 200px 20px hsl(var(--primary) / 0.12);
+}
+.sphere-glow-light-bottom {
+  box-shadow:
+    0 -40px 80px -20px hsl(var(--primary) / 0.35),
+    0 -30px 120px 0px hsl(var(--primary) / 0.2),
+    0 -20px 200px 20px hsl(var(--primary) / 0.12);
+}
+
+/* ============================================================
+   PRICE TICKER STRIP
+   The row is duplicated in the DOM, so translating by half its
+   width loops seamlessly.
+   ============================================================ */
+@keyframes tickerScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-ticker-scroll {
+  animation: tickerScroll 60s linear infinite;
+}
+.animate-ticker-scroll:hover {
+  animation-play-state: paused;
+}
+
+/* ============================================================
+   TICK FLASH — a cell lights briefly in the direction it moved
+   ============================================================ */
+@keyframes tickUp {
+  0% {
+    background-color: hsl(var(--success) / 0.22);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes tickDown {
+  0% {
+    background-color: hsl(var(--danger) / 0.22);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.tick-up {
+  animation: tickUp 600ms ease-out;
+}
+.tick-down {
+  animation: tickDown 600ms ease-out;
+}
+
+/* ============================================================
+   SHIMMER — loading placeholders
+   ============================================================ */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: hsl(var(--muted));
+}
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    hsl(var(--foreground) / 0.06) 50%,
+    transparent 100%
+  );
+  animation: shimmer 1.6s infinite;
+}
+
+/* ============================================================
+   TEXTURE — a faint blueprint grid, only behind the hero
+   ============================================================ */
+.dot-grid {
+  background-image:
+    radial-gradient(currentColor 0.5px, transparent 0.5px),
+    radial-gradient(currentColor 0.5px, transparent 0.5px);
+  background-size: 24px 24px;
+  background-position:
+    0 0,
+    12px 12px;
+}
+
+/* Lucide strokes get a whisper of fill so icons read as solid shapes
+   rather than wireframes at 14-18px. */
+.dark .lucide {
+  fill: currentColor;
+  fill-opacity: 0.15;
+}
+html:not(.dark) .lucide {
+  fill: currentColor;
+  fill-opacity: 0.2;
+}
+
+/* ============================================================
+   SAFE AREAS — the mobile shell owns the notch and home indicator
+   ============================================================ */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ticker-scroll {
+    animation: none;
+    overflow-x: auto;
+  }
+  .shimmer::after,
+  .tick-up,
+  .tick-down {
+    animation: none;
+  }
+}

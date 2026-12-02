@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+.git
+.github
+docs
+coverage
+playwright-report
+test-results
+*.md
+!README.md
+.env
+.env.local
