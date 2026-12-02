@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  CandlestickChart,
   Clock,
   LayoutDashboard,
   Loader2,
   MessageSquare,
   Shield,
+  SlidersHorizontal,
+  Timer,
   Users,
   Wallet,
   type LucideIcon,
@@ -20,6 +23,9 @@ import { useSession } from '@/lib/session';
 import { fmtUsd } from '@/lib/format';
 import { UsersPanel } from './UsersPanel';
 import { KycPanel } from './KycPanel';
+import { MarketsPanel } from './MarketsPanel';
+import { TiersPanel } from './TiersPanel';
+import { SettingsPanel } from './SettingsPanel';
 
 /* ------------------------------------------------------------------ *
  * Staff console. Every panel is backed by an existing /admin endpoint;
@@ -27,16 +33,29 @@ import { KycPanel } from './KycPanel';
  * ask for a reason, because the API records one in the audit log.
  * ------------------------------------------------------------------ */
 
-type Panel = 'dashboard' | 'users' | 'duration' | 'support' | 'kyc' | 'withdrawals' | 'ledger';
+type Panel =
+  | 'dashboard'
+  | 'users'
+  | 'markets'
+  | 'duration'
+  | 'tiers'
+  | 'support'
+  | 'kyc'
+  | 'withdrawals'
+  | 'ledger'
+  | 'settings';
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'users', label: 'Users', icon: Users },
-  { id: 'duration', label: 'Duration', icon: Clock },
+  { id: 'markets', label: 'Markets', icon: CandlestickChart },
+  { id: 'duration', label: 'Live contracts', icon: Clock },
+  { id: 'tiers', label: 'Contract tiers', icon: Timer },
   { id: 'support', label: 'Support', icon: MessageSquare },
   { id: 'kyc', label: 'KYC', icon: Shield },
   { id: 'withdrawals', label: 'Withdrawals', icon: Wallet },
   { id: 'ledger', label: 'Ledger', icon: BookOpen },
+  { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
 ];
 
 interface Dashboard {
@@ -768,7 +787,10 @@ export function AdminConsole() {
         <main className="min-w-0 flex-1 p-4">
           {panel === 'dashboard' && <DashboardPanel />}
           {panel === 'users' && <UsersPanel />}
+          {panel === 'markets' && <MarketsPanel />}
           {panel === 'duration' && <DurationPanel />}
+          {panel === 'tiers' && <TiersPanel />}
+          {panel === 'settings' && <SettingsPanel />}
           {panel === 'support' && <SupportPanel />}
           {panel === 'kyc' && <KycPanel />}
           {panel === 'withdrawals' && (
