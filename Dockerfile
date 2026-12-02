@@ -110,8 +110,19 @@ ENV SERVICE=${SERVICE}
 EXPOSE 3000 4000 4001
 
 # `SERVICE` only picks the default process; compose overrides it per container.
+#
+# RUN_MIGRATIONS=true makes the api process push the Prisma schema before it
+# starts. A hosted first deploy needs this: the schema cannot be applied by an
+# exec into the previous container, because that container is itself crash
+# looping until the tables exist. `db push` is idempotent, so later boots are a
+# no-op. Leave it unset once the schema is settled, and never set it on more
+# than one replica at a time.
 CMD ["sh", "-c", "case \"$SERVICE\" in \
-  api) exec node --enable-source-maps apps/api/dist/main.js ;; \
+  api) if [ \"$RUN_MIGRATIONS\" = \"true\" ]; then \
+         echo 'applying prisma schema'; \
+         ( cd packages/db && ./node_modules/.bin/prisma db push --skip-generate ) || exit 1; \
+       fi; \
+       exec node --enable-source-maps apps/api/dist/main.js ;; \
   ws)  exec node --enable-source-maps apps/ws/dist/index.js ;; \
   web) exec node apps/web-standalone/apps/web/server.js ;; \
   *)   echo \"Unknown SERVICE '$SERVICE' (expected api, ws or web)\" >&2; exit 1 ;; \
