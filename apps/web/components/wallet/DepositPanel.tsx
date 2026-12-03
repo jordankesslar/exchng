@@ -14,7 +14,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { fmtAmount } from '@/lib/format';
 import { CryptoIcon } from '../crypto/CryptoIcon';
-import { QrCode } from './QrCode';
+import { QrCode } from '../ui/QrCode';
 
 /* ------------------------------------------------------------------ *
  * The deposit screen.
@@ -463,7 +463,11 @@ export function DepositPanel({
                 <Loader2 size={18} className="animate-spin text-muted-foreground" />
               </div>
             ) : address?.address ? (
-              <QrCode value={address.address} size={168} />
+              <QrCode
+                value={address.address}
+                size={168}
+                label={`${coin?.symbol ?? ''} deposit address QR code`}
+              />
             ) : (
               <div className="flex h-[168px] w-[168px] items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 text-center text-[11px] leading-relaxed text-muted-foreground">
                 {addressError || 'Pick an asset and network'}

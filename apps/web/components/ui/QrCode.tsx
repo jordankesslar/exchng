@@ -4,25 +4,31 @@ import { useMemo } from 'react';
 import qrcode from 'qrcode-generator';
 
 /**
- * A deposit address as a QR code.
+ * A scannable QR code.
  *
  * Drawn as one SVG path rather than a canvas or a PNG for three reasons: it
  * stays sharp at any size and on any display, it needs no effect or ref to
- * paint, and the colours are the app's own tokens, so the code inverts cleanly
- * with the theme instead of being a white tile in a dark terminal.
+ * paint, and it is one DOM node whatever the payload length.
+ *
+ * Used for deposit addresses and for TOTP enrolment URIs, so the label is a
+ * prop: a screen reader announcing "deposit address" next to an authenticator
+ * secret would be actively wrong.
  *
  * Error correction is set to M: enough redundancy that a phone still reads the
- * code through a logo-sized hole or a smudged screen, without inflating the
- * module count the way H would on a long address.
+ * code through a smudged screen, without inflating the module count the way H
+ * would on a long payload.
  */
 export function QrCode({
   value,
   size = 168,
+  label = 'QR code',
   className = '',
 }: {
   value: string;
   /** Rendered edge length in CSS pixels. */
   size?: number;
+  /** What the code encodes, announced to assistive technology. */
+  label?: string;
   className?: string;
 }) {
   const { path, extent } = useMemo(() => {
@@ -46,7 +52,7 @@ export function QrCode({
       }
       return { path: d, extent: span };
     } catch {
-      // An address too long to encode must not take the deposit screen down.
+      // A payload too long to encode must not take the whole screen down.
       return { path: '', extent: 0 };
     }
   }, [value]);
@@ -69,7 +75,7 @@ export function QrCode({
       height={size}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="Deposit address QR code"
+      aria-label={label}
       className={`rounded-xl bg-white p-1.5 ${className}`}
     >
       {/* Black on white regardless of theme: scanners expect that contrast, and

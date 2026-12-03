@@ -278,6 +278,16 @@ export class AuthService {
   }
 
   async startTwoFactor(userId: string, email: string) {
+    // Enrolment replaces the secret and clears the enabled flag, so letting it
+    // run while 2FA is already on would turn the second factor off from a
+    // single authenticated request -- no password, no code. Disabling is the
+    // only way out, and that path proves both.
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { twoFactorEnabled: true },
+    });
+    if (current?.twoFactorEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED' });
+
     const secret = authenticator.generateSecret();
     const brand = await this.settings.brand();
     await this.prisma.user.update({
@@ -290,11 +300,20 @@ export class AuthService {
     };
   }
 
-  async disableTwoFactor(userId: string, password: string): Promise<{ ok: true }> {
+  async disableTwoFactor(userId: string, password: string, code: string): Promise<{ ok: true }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException();
     if (!(await argon2.verify(user.passwordHash, password))) {
       throw new BadRequestException({ code: 'BAD_CREDENTIALS' });
+    }
+    // The current code is required as well as the password. Without it a
+    // stolen password alone would strip the second factor, which is the exact
+    // attack the second factor exists to stop.
+    if (user.twoFactorEnabled) {
+      if (!user.twoFactorSecret) throw new BadRequestException({ code: 'NO_PENDING_SECRET' });
+      if (!authenticator.check(code, decryptSecret(user.twoFactorSecret))) {
+        throw new BadRequestException({ code: 'BAD_TOTP' });
+      }
     }
     await this.prisma.user.update({
       where: { id: userId },

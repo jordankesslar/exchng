@@ -103,7 +103,7 @@ export class AuthController {
 
   @Post('2fa/disable')
   disable2fa(@CurrentUser() user: AuthUser, @Body(zod(disable2faSchema)) body: { password: string; code: string }) {
-    return this.auth.disableTwoFactor(user.id, body.password);
+    return this.auth.disableTwoFactor(user.id, body.password, body.code);
   }
 
   @Public()
