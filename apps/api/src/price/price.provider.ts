@@ -269,6 +269,97 @@ export class BybitTickerProvider implements PriceProvider {
 }
 
 /**
+ * Kraken names the same asset differently from everyone else, and the quote
+ * leg is spelled several ways depending on when the market was listed.
+ */
+const KRAKEN_ALIAS: Record<string, string> = {
+  BTC: 'XBT',
+  DOGE: 'XDG',
+  MATIC: 'POL',
+};
+
+/**
+ * Spot prices from a venue that serves the United States.
+ *
+ * This is the feed of last resort before the aggregator, and in practice the
+ * only continuous one available to a US-hosted deployment: the other public
+ * exchange APIs answer HTTP 451 there.
+ *
+ * All tickers come back in one call, so the wanted markets are picked out of
+ * the result and an unlisted coin cannot break the request. Market names are
+ * resolved against the response itself rather than constructed blindly,
+ * because the legacy and modern spellings coexist -- Bitcoin against dollars
+ * is `XXBTZUSD`, Solana against dollars is `SOLUSD`.
+ */
+@Injectable()
+export class KrakenTickerProvider implements PriceProvider {
+  readonly name = 'kraken';
+  private readonly logger = new Logger(KrakenTickerProvider.name);
+  private warned = false;
+
+  async fetchPrices(coins: CoinRef[]): Promise<ProviderQuote[]> {
+    if (coins.length === 0) return [];
+
+    const res = await fetch(`${env.KRAKEN_BASE_URL}/0/public/Ticker`, {
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) throw new Error(`kraken ${res.status}`);
+    const body = (await res.json()) as {
+      error?: string[];
+      result?: Record<string, { c?: string[]; o?: string }>;
+    };
+    if (body.error?.length) throw new Error(`kraken ${body.error.join(', ')}`);
+    const result = body.result ?? {};
+    if (Object.keys(result).length === 0) throw new Error('kraken returned no tickers');
+
+    const quotes: ProviderQuote[] = [];
+    const missing: string[] = [];
+    const now = Date.now();
+
+    for (const coin of coins) {
+      const symbol = coin.symbol.toUpperCase();
+      const base = KRAKEN_ALIAS[symbol] ?? symbol;
+      // Dollar markets first: coin prices are held in USD and divided to quote
+      // a pair, so a USD market is the right leg. The stablecoin legs are a
+      // fallback for an asset with no direct dollar market.
+      const key = [`${base}USD`, `X${base}ZUSD`, `${base}ZUSD`, `${base}USDT`, `${base}USDC`].find(
+        (candidate) => result[candidate]?.c?.[0] !== undefined,
+      );
+      if (!key) {
+        missing.push(symbol);
+        continue;
+      }
+
+      const row = result[key] as { c?: string[]; o?: string };
+      const last = Number(row.c?.[0]);
+      const open = Number(row.o);
+      if (!Number.isFinite(last) || last <= 0) {
+        missing.push(symbol);
+        continue;
+      }
+      // Kraken reports today's opening price rather than a rolling 24h move,
+      // so the change is derived from it.
+      const changePct = Number.isFinite(open) && open > 0 ? (last / open - 1) * 100 : 0;
+
+      quotes.push({
+        coingeckoId: coin.coingeckoId,
+        price: dec(last.toFixed(8)),
+        change24h: dec(changePct.toFixed(4)),
+        updatedAt: now,
+      });
+    }
+
+    if (!this.warned) {
+      this.warned = true;
+      if (missing.length > 0) {
+        this.logger.warn(`no dollar market for ${missing.join(', ')} — those coins keep their reference price`);
+      }
+    }
+    return quotes;
+  }
+}
+
+/**
  * Tries several feeds in order and uses the first that answers.
  *
  * This exists because a public exchange API is not reachable from everywhere:
@@ -326,7 +417,12 @@ export class FallbackPriceProvider implements PriceProvider {
         }
         if (this.announced !== provider.name) {
           this.announced = provider.name;
-          this.logger.log(`price feed: using ${provider.name}`);
+          // The reason each skipped feed was skipped, said once per change of
+          // feed. Without it a silent fallback looks like the preferred feed
+          // simply working, and the actual cause -- a regional block, say --
+          // never reaches anybody.
+          const why = failures.length > 0 ? ` (skipped ${failures.join('; ')})` : '';
+          this.logger.log(`price feed: using ${provider.name}${why}`);
         }
         return quotes;
       } catch (error) {

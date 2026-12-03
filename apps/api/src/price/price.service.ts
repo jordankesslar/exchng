@@ -8,6 +8,7 @@ import { env } from '../config';
 import {
   BybitTickerProvider,
   CoinGeckoProvider,
+  KrakenTickerProvider,
   ExchangeTickerProvider,
   FallbackPriceProvider,
   MockPriceProvider,
@@ -51,10 +52,16 @@ function buildProvider(): PriceProvider {
       return new ExchangeTickerProvider();
     case 'bybit':
       return new BybitTickerProvider();
+    case 'kraken':
+      return new KrakenTickerProvider();
     case 'coingecko':
       return new CoinGeckoProvider();
     case 'auto':
+      // Kraken leads because it is the one continuous feed that serves US
+      // hosting, where the others answer 451. The aggregator stays last so a
+      // deployment always has prices.
       return new FallbackPriceProvider([
+        new KrakenTickerProvider(),
         new BybitTickerProvider(),
         new ExchangeTickerProvider(),
         new CoinGeckoProvider(),

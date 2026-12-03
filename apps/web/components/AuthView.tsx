@@ -5,6 +5,7 @@ import { ArrowRight, Check, Loader2, MailCheck } from 'lucide-react';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/lib/theme';
 import { accentRamp, type AccentRamp } from '@/lib/accentRamp';
+import { channels, hexToHsl, readableOn } from '@/lib/brandColor';
 import { API_URL, passwordProblems } from '@/lib/config';
 import { ApiError } from '@/lib/api';
 import { Velaris } from '@/components/ui/velaris';
@@ -77,9 +78,27 @@ export function AuthView() {
   const [ramp, setRamp] = useState<AccentRamp | null>(null);
   const brandPrimary = brand?.primaryColor ?? '';
   useEffect(() => {
-    const id = requestAnimationFrame(() => setRamp(accentRamp(isDark)));
+    const id = requestAnimationFrame(() => setRamp(accentRamp(isDark, brandPrimary || undefined)));
     return () => cancelAnimationFrame(id);
   }, [isDark, accent, brandPrimary]);
+
+  /**
+   * The venue's brand colour, forced onto this screen's own tokens.
+   *
+   * The brand stylesheet is scoped `:root:not([data-accent])` so a visitor's
+   * personal accent wins inside the app. On the signed-out screens that is
+   * wrong: there is no accent picker here, so a stored choice would silently
+   * replace the operator's branding on the front door with no way to change
+   * it. Setting the variables locally keeps the in-app preference intact and
+   * still shows the venue's colour where it matters most.
+   */
+  const brandVars = brandPrimary
+    ? ({
+        ['--primary']: channels(hexToHsl(brandPrimary) ?? { h: 216, s: 84, l: 52 }),
+        ['--ring']: channels(hexToHsl(brandPrimary) ?? { h: 216, s: 84, l: 52 }),
+        ['--primary-foreground']: readableOn(brandPrimary),
+      } as React.CSSProperties)
+    : undefined;
   const [mode, setMode] = useState<Mode>('signin');
 
   const [email, setEmail] = useState('');
@@ -256,7 +275,10 @@ export function AuthView() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
+    <div
+      style={brandVars}
+      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12"
+    >
       {/* The shader is fixed to the viewport rather than sized to this section,
           so it covers the whole screen on a short sign-in form and on the tall
           sign-up form alike, and does not jump as the form grows between modes.

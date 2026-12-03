@@ -31,13 +31,45 @@ export interface AccentRamp {
   colors: string[];
 }
 
+/** `#1f6feb` into `[216.5, 83.6, 52.2]`, for an explicitly supplied hue. */
+function hexToHslTriple(hex: string): [number, number, number] | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const int = parseInt(match[1] as string, 16);
+  const r = ((int >> 16) & 255) / 255;
+  const g = ((int >> 8) & 255) / 255;
+  const b = (int & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  let h = 0;
+  let s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, s * 100, l * 100];
+}
+
 /**
  * Four stops for the noise field plus the canvas colour behind it. `isDark`
  * only picks how far the stops travel — the hue always comes from the live
  * accent, so a blue or violet venue gets a blue or violet hero.
+ *
+ * `primaryHex` forces the hue instead of reading `--primary` off the document.
+ * The signed-out screens pass the operator's brand colour that way, because a
+ * visitor who once picked a personal accent has `[data-accent]` on the root,
+ * which suppresses the brand block — and there is no accent picker on the
+ * front door to undo it. The venue's own colour has to win there.
  */
-export function accentRamp(isDark: boolean): AccentRamp {
-  const primary = readHsl('--primary') ?? [42, 78, 52];
+export function accentRamp(isDark: boolean, primaryHex?: string): AccentRamp {
+  const primary =
+    (primaryHex ? hexToHslTriple(primaryHex) : null) ?? readHsl('--primary') ?? [42, 78, 52];
   const background = readHsl('--background') ?? (isDark ? [0, 0, 4] : [220, 18, 94]);
   const [h, s, l] = primary;
 

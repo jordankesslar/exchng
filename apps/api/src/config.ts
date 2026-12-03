@@ -59,9 +59,10 @@ const schema = z.object({
   // precision, `coingecko` is an aggregator cache that refreshes about once a
   // minute and rounds a high-priced asset to whole units, and `mock` is the
   // offline synthetic feed.
-  PRICE_PROVIDER: z.enum(['mock', 'coingecko', 'binance', 'bybit', 'auto']).default('mock'),
+  PRICE_PROVIDER: z.enum(['mock', 'coingecko', 'binance', 'bybit', 'kraken', 'auto']).default('mock'),
   EXCHANGE_TICKER_BASE_URL: z.string().url().default('https://api.binance.com'),
   BYBIT_BASE_URL: z.string().url().default('https://api.bybit.com'),
+  KRAKEN_BASE_URL: z.string().url().default('https://api.kraken.com'),
   COINGECKO_BASE_URL: z.string().url().default('https://api.coingecko.com/api/v3'),
   COINGECKO_API_KEY: z.string().default(''),
   PRICE_POLL_INTERVAL: z.coerce.number().int().min(5).max(300).default(20),
