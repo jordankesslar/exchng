@@ -12,12 +12,14 @@ import {
 import { api, login as apiLogin, logout as apiLogout, tryRestoreSession } from './api';
 import { subscribe, wsStart } from './ws';
 import { API_URL } from './config';
-import type { Brand, Me } from './types';
+import type { Brand, Features, Me } from './types';
 
 interface SessionValue {
   ready: boolean;
   me: Me | null;
   brand: Brand | null;
+  /** Operator feature switches, null until the first fetch returns. */
+  features: Features | null;
   login: (email: string, password: string, totp?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
@@ -26,12 +28,12 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
-async function fetchBrand(): Promise<Brand | null> {
+/** One request carries both halves of /settings/public. */
+async function fetchPublic(): Promise<{ brand: Brand; features: Features } | null> {
   try {
     const res = await fetch(`${API_URL}/settings/public`);
     if (!res.ok) return null;
-    const body = (await res.json()) as { brand: Brand };
-    return body.brand;
+    return (await res.json()) as { brand: Brand; features: Features };
   } catch {
     return null;
   }
@@ -41,6 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
+  const [features, setFeatures] = useState<Features | null>(null);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -51,8 +54,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshBrand = useCallback(async () => {
-    const next = await fetchBrand();
-    if (next) setBrand(next);
+    const next = await fetchPublic();
+    if (next?.brand) setBrand(next.brand);
+    if (next?.features) setFeatures(next.features);
   }, []);
 
   /**
@@ -65,7 +69,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return subscribe('system', (data) => {
       const frame = data as { type?: string; key?: string } | null;
       if (!frame || frame.type !== 'settings.changed') return;
-      if (frame.key && !frame.key.startsWith('brand.')) return;
+      // Feature switches ride the same channel, so a console toggling
+      // registration or email verification has to land here too -- filtering
+      // to `brand.` alone left those stale until the next reload.
+      if (frame.key && !frame.key.startsWith('brand.') && frame.key !== 'features') return;
       void refreshBrand();
     });
   }, [refreshBrand]);
@@ -74,9 +81,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       wsStart();
-      const [b, restored] = await Promise.all([fetchBrand(), tryRestoreSession()]);
+      const [pub, restored] = await Promise.all([fetchPublic(), tryRestoreSession()]);
       if (cancelled) return;
-      setBrand(b);
+      setBrand(pub?.brand ?? null);
+      setFeatures(pub?.features ?? null);
       if (restored) {
         try {
           const profile = await api.get<Me>('/auth/me');
@@ -106,8 +114,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ ready, me, brand, login, logout, refreshMe, refreshBrand }),
-    [ready, me, brand, login, logout, refreshMe, refreshBrand],
+    () => ({ ready, me, brand, features, login, logout, refreshMe, refreshBrand }),
+    [ready, me, brand, features, login, logout, refreshMe, refreshBrand],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

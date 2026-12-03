@@ -34,8 +34,13 @@ export class AdminAuthController {
     if (!(await argon2.verify(admin.passwordHash, body.password))) {
       throw new UnauthorizedException({ code: 'BAD_CREDENTIALS' });
     }
-    // 2FA is mandatory for staff; the seed disables the secret for local use.
-    if (admin.twoFactorEnabled && admin.twoFactorSecret) {
+    // 2FA is mandatory for staff. An account with the flag on but no secret
+    // is refused rather than waved through: `twoFactorEnabled` defaults to
+    // true in the schema, so a row created without an explicit secret used to
+    // reach the console on a password alone. The seed and the allowlist
+    // bootstrap both set the flag to false on purpose, and those still skip.
+    if (admin.twoFactorEnabled) {
+      if (!admin.twoFactorSecret) throw new UnauthorizedException({ code: 'TOTP_NOT_ENROLLED' });
       if (!authenticator.check(body.totp, decryptSecret(admin.twoFactorSecret))) {
         throw new UnauthorizedException({ code: 'BAD_TOTP' });
       }

@@ -39,6 +39,9 @@ export const featureFlagsSchema = z.object({
   staking: z.boolean(),
   kycRequired: z.boolean(),
   registrationOpen: z.boolean(),
+  // Optional so a console that predates this flag can still save the rest;
+  // the service falls back to its default (on) when the key is absent.
+  emailVerificationRequired: z.boolean().optional(),
   maintenanceBanner: z.string().max(200).nullable(),
 });
 

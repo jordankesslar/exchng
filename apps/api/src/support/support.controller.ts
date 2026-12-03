@@ -54,7 +54,7 @@ export class AdminSupportController {
   ) {
     return this.support.post(uuid.parse(userId), body.body, {
       admin: true,
-      name: admin.email,
+      adminId: admin.id,
     });
   }
 }

@@ -68,7 +68,7 @@ const quiet =
   'text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-primary hover:underline';
 
 export function AuthView() {
-  const { brand, login } = useSession();
+  const { brand, features, login } = useSession();
   const { isDark, accent } = useTheme();
   // The same WebGL field the hero runs, read from the live CSS variables so it
   // follows the theme, the visitor's accent and the operator's brand colour.
@@ -158,8 +158,15 @@ export function AuthView() {
         ...(referral.trim() ? { referralCode: referral.trim().toUpperCase() } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      go('verify');
-      setNote(`We emailed a six-digit code to ${email.trim()}.`);
+      // When the operator has waived verification the account works straight
+      // away, so parking the new trader on a code screen they do not need
+      // would be a dead end. The code is still sent either way.
+      if (features?.emailVerificationRequired === false) {
+        await login(email.trim(), password);
+      } else {
+        go('verify');
+        setNote(`We emailed a six-digit code to ${email.trim()}.`);
+      }
     } catch (err) {
       setError(messageFor(err, 'Could not create the account'));
     } finally {

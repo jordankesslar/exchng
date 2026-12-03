@@ -48,6 +48,7 @@ interface Features {
   staking: boolean;
   kycRequired: boolean;
   registrationOpen: boolean;
+  emailVerificationRequired: boolean;
   maintenanceBanner: string | null;
 }
 
@@ -367,6 +368,12 @@ export function SettingsPanel() {
             hint="Off refuses every new sign-up with a clear message. Existing traders sign in as usual. Use it to close the venue to new accounts without taking it down."
             checked={features.registrationOpen}
             onChange={(v) => setFeatures({ ...features, registrationOpen: v })}
+          />
+          <Toggle
+            label="Email verification required"
+            hint="On, a trader must enter the six-digit code emailed at sign-up before the account will sign in, and is refused until they do. Off, the code is still sent and still works, but it no longer blocks sign-in — useful while mail delivery is being set up, or when you onboard accounts by hand. Leaving it off means an unverified address can hold funds, and a password reset cannot reach that trader."
+            checked={features.emailVerificationRequired !== false}
+            onChange={(v) => setFeatures({ ...features, emailVerificationRequired: v })}
           />
         </div>
         <div className="mt-4">

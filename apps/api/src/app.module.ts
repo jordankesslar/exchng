@@ -38,6 +38,9 @@ import { AdminUsersController } from './admin/admin-users.controller';
 import { AdminAuthController } from './admin/admin-auth.controller';
 import { AdminSettingsController } from './admin/admin-settings.controller';
 import { AdminNotificationsController } from './admin/admin-notifications.controller';
+import { AdminStaffController } from './admin/admin-staff.controller';
+import { AdminMailController } from './admin/admin-mail.controller';
+import { InboundMailService } from './support/inbound-mail.service';
 import { NotificationsService } from './notifications/notifications.service';
 import { NotificationsController } from './notifications/notifications.controller';
 import { SupportService } from './support/support.service';
@@ -66,6 +69,8 @@ import { HealthController } from './health.controller';
     AdminUsersController,
     AdminSettingsController,
     AdminNotificationsController,
+    AdminStaffController,
+    AdminMailController,
   ],
   providers: [
     PrismaService,
@@ -88,6 +93,7 @@ import { HealthController } from './health.controller';
     StakingService,
     NotificationsService,
     SupportService,
+    InboundMailService,
     AdminService,
     AdminGuard,
     { provide: APP_GUARD, useClass: JwtAuthGuard },

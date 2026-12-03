@@ -58,6 +58,16 @@ const schema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
   MAIL_FROM: z.string().default('no-reply@exchange.local'),
+  // Inbound mail. The provider's REST API is a separate surface from SMTP, so
+  // it needs the API key rather than the SMTP credentials -- which for Resend
+  // happen to be the same string, but need not be. Left empty, the inbound
+  // poller never starts and nothing else changes.
+  MAIL_INBOUND_API_KEY: z.string().default(''),
+  MAIL_INBOUND_BASE_URL: z.string().url().default('https://api.resend.com'),
+  // How often the inbox is read, in seconds. Support mail does not need
+  // webhook latency, and polling keeps the API free of a public unauthenticated
+  // endpoint that would have to verify provider signatures.
+  MAIL_INBOUND_POLL_SECONDS: z.coerce.number().int().min(15).max(900).default(60),
   DURATION_TICK_MS: z.coerce.number().int().default(250),
   ENGINE_INLINE_DURATION: boolish(true),
   ENGINE_INLINE_PRICES: boolish(true),

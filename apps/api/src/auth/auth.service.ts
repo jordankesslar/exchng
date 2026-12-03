@@ -163,7 +163,14 @@ export class AuthService {
       }
     }
 
-    if (!user.emailVerifiedAt) throw new UnauthorizedException({ code: 'EMAIL_UNVERIFIED' });
+    // Checked after the password and the second factor, so the answer never
+    // reveals whether an address is registered to someone who has not proved
+    // they hold the credentials. Operators can waive it from the console while
+    // mail delivery is being set up.
+    if (!user.emailVerifiedAt) {
+      const { emailVerificationRequired } = await this.settings.features();
+      if (emailVerificationRequired) throw new UnauthorizedException({ code: 'EMAIL_UNVERIFIED' });
+    }
 
     await this.prisma.user.update({
       where: { id: user.id },

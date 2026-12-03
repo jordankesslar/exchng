@@ -11,10 +11,12 @@ import {
   ExternalLink,
   LayoutDashboard,
   Loader2,
+  Mail,
   MessageSquare,
   Shield,
   SlidersHorizontal,
   Timer,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
@@ -30,6 +32,8 @@ import { MarketsPanel } from './MarketsPanel';
 import { TiersPanel } from './TiersPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { NotificationsPanel } from './NotificationsPanel';
+import { StaffPanel } from './StaffPanel';
+import { MailPanel } from './MailPanel';
 
 /* ------------------------------------------------------------------ *
  * Staff console. Every panel is backed by an existing /admin endpoint;
@@ -48,6 +52,8 @@ type Panel =
   | 'kyc'
   | 'withdrawals'
   | 'ledger'
+  | 'staff'
+  | 'mail'
   | 'settings';
 
 const PANELS: { id: Panel; label: string; icon: LucideIcon }[] = [
@@ -57,10 +63,12 @@ const PANELS: { id: Panel; label: string; icon: LucideIcon }[] = [
   { id: 'duration', label: 'Live contracts', icon: Clock },
   { id: 'tiers', label: 'Contract tiers', icon: Timer },
   { id: 'support', label: 'Support', icon: MessageSquare },
+  { id: 'mail', label: 'Inbound mail', icon: Mail },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'kyc', label: 'KYC', icon: Shield },
   { id: 'withdrawals', label: 'Withdrawals', icon: Wallet },
   { id: 'ledger', label: 'Ledger', icon: BookOpen },
+  { id: 'staff', label: 'Staff', icon: UserCog },
   { id: 'settings', label: 'Settings', icon: SlidersHorizontal },
 ];
 
@@ -522,6 +530,18 @@ function SupportPanel() {
                       : 'mr-auto border border-border bg-muted text-foreground'
                   }`}
                 >
+                  {/* An agent has to know the trader wrote in by mail: the
+                      reply is emailed back rather than left in the widget. */}
+                  {m.via === 'EMAIL' && (
+                    <span
+                      className={`mb-1 inline-flex items-center gap-1 text-[10px] font-semibold ${
+                        m.fromAdmin ? 'text-primary-foreground/80' : 'text-muted-foreground'
+                      }`}
+                    >
+                      <Mail size={9} />
+                      email{m.subject ? ` · ${m.subject}` : ''}
+                    </span>
+                  )}
                   <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
                     {m.body}
                   </p>
@@ -834,6 +854,8 @@ export function AdminConsole() {
             />
           )}
           {panel === 'ledger' && <LedgerPanel />}
+          {panel === 'staff' && <StaffPanel />}
+          {panel === 'mail' && <MailPanel />}
         </main>
       </div>
     </div>

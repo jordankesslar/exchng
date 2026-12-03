@@ -27,6 +27,16 @@ export interface Features {
   staking: boolean;
   kycRequired: boolean;
   registrationOpen: boolean;
+  /**
+   * Whether a confirmed email address is required to sign in.
+   *
+   * On, the code sent at sign-up has to be entered before the account works;
+   * an unverified account is refused at every login attempt until it is. Off,
+   * the code is still sent and still works, but it no longer blocks sign-in --
+   * which is what an operator wants while mail delivery is being set up, or
+   * when onboarding is being handled by hand.
+   */
+  emailVerificationRequired: boolean;
   maintenanceBanner: string | null;
 }
 
@@ -51,6 +61,9 @@ const FEATURE_DEFAULTS: Features = {
   staking: true,
   kycRequired: true,
   registrationOpen: true,
+  // Defaults on: an account whose address was never confirmed is the one a
+  // password reset cannot reach, so turning this off is a deliberate choice.
+  emailVerificationRequired: true,
   maintenanceBanner: null,
 };
 

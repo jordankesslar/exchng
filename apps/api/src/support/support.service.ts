@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { EventsService } from '../common/events.service';
+import { MailerService } from '../auth/mailer.service';
 
 /**
  * Support conversations: one thread per user, messages in both directions.
@@ -14,6 +15,7 @@ export class SupportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
+    private readonly mailer: MailerService,
   ) {}
 
   async thread(userId: string, take = 100) {
@@ -27,18 +29,45 @@ export class SupportService {
       fromAdmin: row.fromAdmin,
       authorName: row.authorName,
       body: row.body,
+      via: row.via,
+      subject: row.subject,
       createdAt: row.createdAt,
       readAt: row.readAt,
     }));
   }
 
-  async post(userId: string, body: string, from: { admin: boolean; name?: string }) {
+  async post(
+    userId: string,
+    body: string,
+    from: {
+      admin: boolean;
+      name?: string | null;
+      /** Resolved to the staff member's display name, never their email. */
+      adminId?: string;
+      via?: 'CHAT' | 'EMAIL';
+      subject?: string | null;
+    },
+  ) {
+    // A trader sees who answered them, not where that person receives mail.
+    // Passing the admin's email through as the author name leaked staff
+    // addresses into every thread, and now into every emailed reply.
+    const authorName = from.adminId ? await this.staffName(from.adminId) : (from.name ?? null);
+    // An agent answering someone who wrote in by email has to answer by
+    // email. Without this the reply lands in an in-app widget that a trader
+    // who used their mail client may never open, and the thread looks
+    // unanswered from their side.
+    const replyByEmail = from.admin && from.via !== 'CHAT' && (await this.lastInboundWasEmail(userId));
+    const via = from.via ?? (replyByEmail ? 'EMAIL' : 'CHAT');
+    const subject = from.subject ?? (replyByEmail ? await this.lastInboundSubject(userId) : null);
+
     const message = await this.prisma.supportMessage.create({
       data: {
         userId,
         body,
         fromAdmin: from.admin,
-        authorName: from.name ?? null,
+        authorName,
+        via,
+        subject,
       },
     });
 
@@ -47,17 +76,62 @@ export class SupportService {
       id: message.id,
       fromAdmin: message.fromAdmin,
       body: message.body,
+      via: message.via,
       createdAt: message.createdAt.toISOString(),
     });
+
+    if (replyByEmail) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      if (user) {
+        await this.mailer.send('SUPPORT_REPLY', user.email, {
+          body,
+          agent: authorName ?? '',
+          subject: subject ?? '',
+        });
+      }
+    }
 
     return {
       id: message.id,
       fromAdmin: message.fromAdmin,
       authorName: message.authorName,
       body: message.body,
+      via: message.via,
+      subject: message.subject,
       createdAt: message.createdAt,
       readAt: message.readAt,
     };
+  }
+
+  /** A staff member's display name, falling back to a neutral label. */
+  private async staffName(adminId: string): Promise<string> {
+    const staff = await this.prisma.adminUser.findUnique({
+      where: { id: adminId },
+      select: { name: true },
+    });
+    return staff?.name?.trim() || 'Support';
+  }
+
+  /** Whether this trader's most recent message to us arrived as mail. */
+  private async lastInboundWasEmail(userId: string): Promise<boolean> {
+    const last = await this.prisma.supportMessage.findFirst({
+      where: { userId, fromAdmin: false },
+      orderBy: { createdAt: 'desc' },
+      select: { via: true },
+    });
+    return last?.via === 'EMAIL';
+  }
+
+  private async lastInboundSubject(userId: string): Promise<string | null> {
+    const last = await this.prisma.supportMessage.findFirst({
+      where: { userId, fromAdmin: false, via: 'EMAIL' },
+      orderBy: { createdAt: 'desc' },
+      select: { subject: true },
+    });
+    return last?.subject ?? null;
   }
 
   /** Mark the other side's messages as seen. */

@@ -97,6 +97,28 @@ export const adminLoginSchema = z.object({
   totp: z.string().min(6).max(6),
 });
 
+/**
+ * Staff accounts.
+ *
+ * READONLY is absent from the creatable roles on purpose -- it exists for
+ * accounts demoted by hand, and handing someone a console login that can see
+ * every trader's balance but do nothing is rarely what an operator means.
+ */
+export const adminRoles = ['ADMIN', 'COMPLIANCE', 'SUPPORT', 'FINANCE', 'READONLY'] as const;
+
+export const staffCreateSchema = z.object({
+  email,
+  name: z.string().trim().min(2).max(80),
+  role: z.enum(adminRoles),
+});
+
+export const staffUpdateSchema = z.object({
+  // Both optional so a caller can change one without restating the other.
+  role: z.enum(adminRoles).optional(),
+  active: z.boolean().optional(),
+  name: z.string().trim().min(2).max(80).optional(),
+});
+
 export const tagSchema = z.object({ tag: slug });
 
 export const capSchema = z.object({ dailyDeposit: decimalString, dailyTradeVolume: decimalString, tier: nonNegativeInt.max(3) });

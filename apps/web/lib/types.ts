@@ -23,6 +23,18 @@ export interface Brand {
   initials: string;
 }
 
+/** Operator switches from /settings/public, mirroring the API's Features. */
+export interface Features {
+  spot: boolean;
+  futures: boolean;
+  duration: boolean;
+  staking: boolean;
+  kycRequired: boolean;
+  registrationOpen: boolean;
+  emailVerificationRequired: boolean;
+  maintenanceBanner: string | null;
+}
+
 export interface Pair {
   id: string;
   symbol: string;
@@ -165,6 +177,9 @@ export interface SupportMessage {
   fromAdmin: boolean;
   authorName: string | null;
   body: string;
+  /** "EMAIL" when the message arrived as, or was sent as, mail. */
+  via?: string;
+  subject?: string | null;
   createdAt: string;
   readAt: string | null;
 }

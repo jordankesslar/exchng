@@ -251,6 +251,7 @@ model User {
   favorites     FavoritePair[]
   notifications Notification[]
   support       SupportMessage[]
+  inboundMail   InboundEmail[]
   notes         UserNote[]
   tags          UserTag[]
   control       TradeControl?
@@ -903,12 +904,54 @@ model SupportMessage {
   fromAdmin  Boolean   @default(false)
   authorName String?
   body       String
+  /// How the message travelled: "CHAT" for the in-app widget, "EMAIL" for one
+  /// that arrived as mail or was sent as a reply to mail. An agent answering a
+  /// trader who wrote in by email has to be answered by email, or the reply
+  /// sits in a widget that trader may never open again.
+  via        String    @default("CHAT")
+  /// The subject of the mail this belongs to, so an emailed reply threads
+  /// under the trader's own subject line rather than arriving loose.
+  subject    String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([fromAdmin, readAt])
+}
+
+/// Mail received at the venue's own domain.
+///
+/// Stored whole, including the provider's original payload, for two reasons: a
+/// message from somebody who is not a trader has nowhere else to live, and a
+/// provider field this code does not read yet must not be the reason a
+/// customer's email is lost.
+model InboundEmail {
+  id          String    @id @default(uuid()) @db.Uuid
+  /// The provider's own id. Unique, which is what makes polling idempotent:
+  /// re-reading the same page of the inbox cannot create a second copy.
+  providerId  String    @unique
+  fromAddress String
+  fromName    String?
+  toAddress   String
+  subject     String
+  text        String?
+  html        String?
+  /// Set when the sender matches a trader, so the message joins their thread.
+  userId      String?   @db.Uuid
+  /// The SupportMessage this became, when it was matched to a trader.
+  supportMessageId String? @db.Uuid
+  /// Cleared by an agent once the message needs no further action. Only ever
+  /// set for unmatched mail; matched mail is tracked by the support thread.
+  handledAt   DateTime?
+  raw         Json
+  receivedAt  DateTime
+  createdAt   DateTime  @default(now())
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([handledAt, receivedAt])
+  @@index([userId])
+  @@index([receivedAt])
 }
 
 model UserNote {

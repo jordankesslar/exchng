@@ -119,6 +119,7 @@ export type MailKind =
   | 'WITHDRAWAL_CONFIRM'
   | 'TWO_FACTOR_CHANGED'
   | 'ADMIN_MESSAGE'
+  | 'SUPPORT_REPLY'
   | 'SMTP_TEST';
 
 type Builder = (brand: BrandInfo, v: Record<string, string>) => MailContent;
@@ -257,6 +258,26 @@ export const TEMPLATES: Record<MailKind, Builder> = {
     preheader: (v.body ?? '').slice(0, 90),
     html: layout(b, (v.body ?? '').slice(0, 90), p(escapeHtml(v.body ?? '').replace(/\n/g, '<br>'))),
     text: `${v.body ?? ''}\n\n${b.footerText}`,
+  }),
+
+  /**
+   * An agent's answer to a trader who wrote in by email.
+   *
+   * The subject keeps the trader's own wording behind `Re:` so the reply lands
+   * in the thread they started rather than as a stray message, and the agent's
+   * name is shown because a reply from a person reads very differently from
+   * one from a venue.
+   */
+  SUPPORT_REPLY: (b, v) => ({
+    subject: v.subject ? `Re: ${v.subject}` : `A message from ${b.name} support`,
+    preheader: (v.body ?? '').slice(0, 90),
+    html: layout(
+      b,
+      (v.body ?? '').slice(0, 90),
+      p(escapeHtml(v.body ?? '').replace(/\n/g, '<br>')) +
+        (v.agent ? p(`— ${escapeHtml(v.agent)}, ${escapeHtml(b.name)} support`) : ''),
+    ),
+    text: `${v.body ?? ''}\n\n${v.agent ? `-- ${v.agent}, ${b.name} support\n\n` : ''}${b.footerText}`,
   }),
 
   SMTP_TEST: (b) => ({
