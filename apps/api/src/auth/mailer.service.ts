@@ -9,6 +9,24 @@ import { TEMPLATES, type BrandInfo, type MailKind } from './mail-templates';
 export type { MailKind } from './mail-templates';
 
 /**
+ * Reserved top-level domains that can never resolve on the public internet
+ * (RFC 2606, RFC 6761, RFC 6762). An address on one of these is a placeholder:
+ * replies to it bounce, and receiving gateways read it as a forgery signal, so
+ * it must not appear in Reply-To or be advertised to a trader as a contact.
+ */
+const RESERVED_TLDS = ['local', 'localhost', 'invalid', 'test', 'example', 'home', 'internal'];
+
+function routable(address: string): boolean {
+  const at = address.lastIndexOf('@');
+  if (at < 1 || at === address.length - 1) return false;
+  const domain = address.slice(at + 1).toLowerCase();
+  // A bare hostname with no dot is not routable either.
+  if (!domain.includes('.')) return false;
+  const tld = domain.slice(domain.lastIndexOf('.') + 1);
+  return !RESERVED_TLDS.includes(tld);
+}
+
+/**
  * Transactional email.
  *
  * SMTP comes entirely from admin settings (password encrypted at rest) with the
@@ -60,7 +78,9 @@ export class MailerService {
     const info: BrandInfo = {
       name: brand.name,
       primaryColor: brand.primaryColor,
-      supportEmail: brand.supportEmail,
+      // Matches the Reply-To, so the address shown in the footer is the same
+      // one a reply would actually go to.
+      supportEmail: routable(brand.supportEmail) ? brand.supportEmail : from,
       footerText: brand.footerText,
       appUrl: env.APP_URL,
     };
@@ -68,8 +88,10 @@ export class MailerService {
 
     return {
       from: `"${brand.emailFromName}" <${from}>`,
-      // Replies reach a human rather than bouncing off a no-reply address.
-      replyTo: brand.supportEmail,
+      // Replies reach a human rather than bouncing off a no-reply address --
+      // unless the configured support address is on a reserved domain, which
+      // can never receive mail and reads as forged to spam filters.
+      replyTo: routable(brand.supportEmail) ? brand.supportEmail : from,
       to,
       subject: content.subject,
       text: content.text,
