@@ -67,19 +67,26 @@ type Options = {
   method?: string;
   body?: unknown;
   retry?: boolean;
+  /** `blob` for binary endpoints such as a KYC document image. */
+  as?: 'json' | 'blob';
 };
 
 async function request<T>(path: string, opts: Options = {}): Promise<T> {
-  const { method = 'GET', body, retry = true } = opts;
+  const { method = 'GET', body, retry = true, as = 'json' } = opts;
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  // FormData must be passed through untouched: the browser writes its own
+  // Content-Type with the multipart boundary, and setting one by hand makes
+  // the body unparseable on the server.
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
 
   const res = await fetch(`${API_URL}${path}`, {
     method,
     headers,
     credentials: 'include',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : multipart ? (body as FormData) : JSON.stringify(body),
   });
 
   if (res.status === 401 && retry) {
@@ -88,6 +95,7 @@ async function request<T>(path: string, opts: Options = {}): Promise<T> {
   }
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
+  if (as === 'blob') return (await res.blob()) as T;
   return (await res.json()) as T;
 }
 
@@ -95,6 +103,16 @@ export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  /** Multipart POST, for file uploads. */
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form }),
+  /**
+   * Fetch binary content as a Blob.
+   *
+   * Needed because the access token lives in memory, so an `<img src>` to a
+   * protected endpoint carries no Authorization header and gets a 401. The
+   * caller turns this into an object URL and revokes it when done.
+   */
+  blob: (path: string) => request<Blob>(path, { as: 'blob' }),
 };
 
 export async function login(email: string, password: string, totp?: string): Promise<void> {

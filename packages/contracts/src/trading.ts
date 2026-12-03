@@ -111,11 +111,14 @@ export const kycIdentitySchema = z.object({
   documentNumber: z.string().trim().min(3).max(40),
 });
 
+/**
+ * Document uploads are multipart, so only the kind travels as a field. The
+ * content type is read from the file's own magic bytes rather than taken from
+ * the client, and the size is the received length, so neither is declared
+ * here: a claim from the client would be worthless for both.
+ */
 export const kycUploadSchema = z.object({
   kind: z.enum(['DOCUMENT_FRONT', 'DOCUMENT_BACK', 'SELFIE']),
-  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-  sizeBytes: positiveInt.max(12 * 1024 * 1024),
-  fileName: z.string().trim().max(120),
 });
 
 export const kycSubmitSchema = z.object({ applicationId: uuid });

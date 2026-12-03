@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { dec, OrderBook } from '@exchange/core';
 import { PrismaService } from '../common/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { DOCUMENT_SUMMARY } from '../kyc/kyc.service';
 
 /** Admin-only helpers kept out of the request controllers. */
 @Injectable()
@@ -101,7 +102,9 @@ export class AdminService {
         control: true,
         tags: true,
         notes: { orderBy: { createdAt: 'desc' } },
-        kyc: { include: { documents: true }, orderBy: { createdAt: 'desc' } },
+        // Document metadata only -- selecting `bytes` here would put every
+        // identity photo this user ever uploaded into the user detail payload.
+        kyc: { include: { documents: { select: DOCUMENT_SUMMARY } }, orderBy: { createdAt: 'desc' } },
       },
     });
     if (!row) throw new NotFoundException({ code: 'USER_NOT_FOUND' });

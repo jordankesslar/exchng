@@ -5,6 +5,7 @@ import { KeyRound, Loader2, LogOut } from 'lucide-react';
 import { adminApi } from '@/lib/adminApi';
 import { ApiError } from '@/lib/api';
 import { fmtAmount, fmtUsd } from '@/lib/format';
+import { AuthImage } from '../ui/AuthImage';
 import { Modal } from './Modal';
 import { InfoTip } from './ui';
 
@@ -680,21 +681,25 @@ function KycTab({
             Nothing attached yet.
           </p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             {latest.documents.map((d) => (
-              <span
+              <figure
                 key={d.id}
-                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-[11px] font-medium text-foreground"
+                className="overflow-hidden rounded-xl border border-border bg-muted/30"
               >
-                {d.kind.replace(/_/g, ' ')}
-              </span>
+                <AuthImage
+                  path={`/admin/kyc/documents/${d.id}`}
+                  fetcher={adminApi.blob}
+                  alt={d.kind.replace(/_/g, ' ').toLowerCase()}
+                  className="h-24 w-full"
+                />
+                <figcaption className="px-2 py-1.5 text-[11px] font-medium text-foreground">
+                  {d.kind.replace(/_/g, ' ')}
+                </figcaption>
+              </figure>
             ))}
           </div>
         )}
-        <p className="mt-2 text-[10px] text-muted-foreground">
-          This build registers each document&rsquo;s name, type and size only — no file content is
-          stored, so there is nothing to open.
-        </p>
       </div>
 
       {latest.reviewerNote && (

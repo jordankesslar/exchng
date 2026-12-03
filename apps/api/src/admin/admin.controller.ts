@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   adminWithdrawalDecisionSchema,
   coinSchema,
@@ -18,7 +19,7 @@ import { PrismaService } from '../common/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { DurationService } from '../duration/duration.service';
 import { PriceService } from '../price/price.service';
-import { KycService } from '../kyc/kyc.service';
+import { DOCUMENT_SUMMARY, KycService } from '../kyc/kyc.service';
 import { WalletService } from '../wallet/wallet.service';
 import { dec } from '@exchange/core';
 
@@ -182,10 +183,37 @@ export class AdminController {
   queue() {
     return this.prisma.kycApplication.findMany({
       where: { status: { in: ['PENDING', 'IN_REVIEW'] } },
-      include: { user: { select: { email: true, country: true } }, documents: true },
+      // `documents: true` would select `bytes` for every row -- a hundred
+      // applications of full-size identity photos in one response. The images
+      // are fetched individually from `kyc/documents/:id`.
+      include: {
+        user: { select: { email: true, country: true } },
+        documents: { select: DOCUMENT_SUMMARY },
+      },
       orderBy: { submittedAt: 'asc' },
       take: 100,
     });
+  }
+
+  /**
+   * One identity document, for a reviewer.
+   *
+   * Restricted to the roles that actually decide applications: an identity
+   * photo is the most sensitive thing in the database, and a support agent has
+   * no reason to see one. `nosniff` plus a sniffed Content-Type keeps the
+   * browser from reinterpreting the bytes as markup, and `no-store` keeps them
+   * out of the disk cache on a shared reviewer machine.
+   */
+  @Roles('SUPERADMIN', 'ADMIN', 'COMPLIANCE')
+  @Get('kyc/documents/:id')
+  async kycDocument(@Param('id') id: string, @Res() res: Response) {
+    const doc = await this.kyc.documentForReview(id);
+    res.setHeader('Content-Type', doc.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.send(doc.bytes);
   }
 
   @Roles('SUPERADMIN', 'ADMIN', 'COMPLIANCE')

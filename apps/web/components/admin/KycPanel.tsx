@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ExternalLink, FileText, Loader2, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { adminApi } from '@/lib/adminApi';
 import { ApiError } from '@/lib/api';
+import { AuthImage } from '../ui/AuthImage';
 import { UserModal } from './UserModal';
 
 /* ------------------------------------------------------------------ *
@@ -74,6 +75,9 @@ export function KycPanel() {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>('BLURRY');
   const [note, setNote] = useState('');
+  // A thumbnail is enough to tell a passport from a selfie, but a decision
+  // needs the document read at full size.
+  const [zoom, setZoom] = useState<{ id: string; kind: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -227,20 +231,37 @@ export function KycPanel() {
                     <p className="mb-2 text-xs font-semibold text-foreground">
                       Documents · {app.documents.length}
                     </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
                       {app.documents.map((d) => (
-                        <span
+                        <figure
                           key={d.id}
-                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2"
+                          className="overflow-hidden rounded-xl border border-border bg-muted/30"
                         >
-                          <FileText size={13} className="text-muted-foreground" />
-                          <span className="text-[11px] font-medium text-foreground">
-                            {d.kind.replace(/_/g, ' ')}
-                          </span>
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {d.contentType} · {kb(d.sizeBytes)}
-                          </span>
-                        </span>
+                          {/* Clicking opens the image full size in a new tab:
+                              a 96px thumbnail is enough to see which document
+                              it is and nowhere near enough to read a date of
+                              birth off it. */}
+                          <button
+                            onClick={() => setZoom({ id: d.id, kind: d.kind })}
+                            className="block w-full cursor-zoom-in"
+                            aria-label={`Enlarge ${d.kind.replace(/_/g, ' ').toLowerCase()}`}
+                          >
+                            <AuthImage
+                              path={`/admin/kyc/documents/${d.id}`}
+                              fetcher={adminApi.blob}
+                              alt={d.kind.replace(/_/g, ' ').toLowerCase()}
+                              className="h-24 w-full"
+                            />
+                          </button>
+                          <figcaption className="flex items-center justify-between gap-2 px-2 py-1.5">
+                            <span className="truncate text-[11px] font-medium text-foreground">
+                              {d.kind.replace(/_/g, ' ')}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                              {kb(d.sizeBytes)}
+                            </span>
+                          </figcaption>
+                        </figure>
                       ))}
                       {app.documents.length === 0 && (
                         <span className="text-[11px] text-muted-foreground">
@@ -248,10 +269,6 @@ export function KycPanel() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 text-[10px] text-muted-foreground">
-                      Only each file&rsquo;s name, type and size is stored in this build — there are
-                      no bytes to view.
-                    </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -312,6 +329,36 @@ export function KycPanel() {
           );
         })}
       </div>
+
+      {zoom && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${zoom.kind.replace(/_/g, ' ').toLowerCase()} full size`}
+          onClick={() => setZoom(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
+        >
+          <div className="max-h-full max-w-4xl overflow-auto" onClick={(e) => e.stopPropagation()}>
+            <AuthImage
+              path={`/admin/kyc/documents/${zoom.id}`}
+              fetcher={adminApi.blob}
+              alt={zoom.kind.replace(/_/g, ' ').toLowerCase()}
+              className="h-auto max-h-[80vh] w-auto !object-contain"
+            />
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-white">
+                {zoom.kind.replace(/_/g, ' ')}
+              </span>
+              <button
+                onClick={() => setZoom(null)}
+                className="rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {trader && (
         <UserModal

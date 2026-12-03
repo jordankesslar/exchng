@@ -863,11 +863,24 @@ model KycDocument {
   storageKey    String
   contentType   String
   sizeBytes     Int
+  // The image itself. Identity documents live in Postgres rather than on the
+  // container filesystem, which is replaced on every deploy, and rather than
+  // in object storage, which this deployment has no credentials for. At three
+  // documents per applicant the row size is well within what TOAST handles.
+  //
+  // Nullable because rows created before uploads existed carry a storageKey
+  // that points at nothing; the reviewer UI shows those as missing rather
+  // than breaking.
+  bytes         Bytes?
+  // Hex SHA-256 of `bytes`, so a reviewer can tell two applicants apart from
+  // the same photo, and so an unchanged re-upload is detectable.
+  sha256        String?
   scanStatus    String         @default("PENDING")
   createdAt     DateTime       @default(now())
   application   KycApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@index([applicationId])
+  @@index([sha256])
 }
 
 model Notification {

@@ -62,7 +62,10 @@ async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code);
 }
 
-async function request<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+async function request<T>(
+  path: string,
+  init?: { method?: string; body?: unknown; as?: 'json' | 'blob' },
+): Promise<T> {
   const headers: Record<string, string> = {};
   if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
   if (init?.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -75,6 +78,7 @@ async function request<T>(path: string, init?: { method?: string; body?: unknown
   });
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
+  if (init?.as === 'blob') return (await res.blob()) as T;
   return (await res.json()) as T;
 }
 
@@ -83,6 +87,11 @@ export const adminApi = {
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
   del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  /**
+   * Binary content as a Blob. The admin token is held in memory only, so an
+   * `<img src>` to a guarded endpoint would arrive unauthenticated.
+   */
+  blob: (path: string) => request<Blob>(path, { as: 'blob' }),
 };
 
 export async function adminLogin(email: string, password: string, totp: string): Promise<void> {
