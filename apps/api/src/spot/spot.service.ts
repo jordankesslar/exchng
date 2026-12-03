@@ -4,6 +4,7 @@ import { PrismaService } from '../common/prisma.service';
 import { PriceService } from '../price/price.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { EventsService } from '../common/events.service';
+import { CandleService } from '../market/candle.service';
 
 type PairRow = {
   id: string;
@@ -25,6 +26,7 @@ export class SpotService {
     private readonly prices: PriceService,
     private readonly ledger: LedgerService,
     private readonly events: EventsService,
+    private readonly candles: CandleService,
   ) {}
 
   private book(pairId: string): OrderBook {
@@ -206,6 +208,11 @@ export class SpotService {
     // A market order is priced from the mark but executes across the spread, so
     // the lock taken at the mark can leave a sliver behind.
     await this.releaseRemainder(orderId);
+    // An execution is a price observation, and on a venue it is the most
+    // authoritative one there is. Without this the chart only ever moved when
+    // the external feed refreshed, so a trader's own fills left no mark on it.
+    await this.candles.hydrate(pair.id);
+    this.candles.record(pair.id, Number(execPrice.toFixed(pair.priceDecimals)));
     this.events.publish(`trades:${pair.id}`, { type: 'trade', price: execPrice.toFixed(), qty: qty.toFixed() });
   }
 

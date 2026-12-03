@@ -48,7 +48,12 @@ const schema = z.object({
   // AdminUser row. Left empty, elevation is off entirely and the console only
   // accepts its own credentials — so forgetting to set it fails closed.
   ADMIN_EMAILS: z.string().default(''),
-  PRICE_PROVIDER: z.enum(['mock', 'coingecko']).default('mock'),
+  // `binance` is a continuous full-precision exchange ticker; `coingecko` is
+  // an aggregator cache that refreshes about once a minute and rounds a
+  // high-priced asset to whole units, which leaves a candle chart flat between
+  // refreshes. `mock` is the offline synthetic feed.
+  PRICE_PROVIDER: z.enum(['mock', 'coingecko', 'binance']).default('mock'),
+  EXCHANGE_TICKER_BASE_URL: z.string().url().default('https://api.binance.com'),
   COINGECKO_BASE_URL: z.string().url().default('https://api.coingecko.com/api/v3'),
   COINGECKO_API_KEY: z.string().default(''),
   PRICE_POLL_INTERVAL: z.coerce.number().int().min(5).max(300).default(20),

@@ -41,6 +41,7 @@ import { AdminNotificationsController } from './admin/admin-notifications.contro
 import { AdminStaffController } from './admin/admin-staff.controller';
 import { AdminMailController } from './admin/admin-mail.controller';
 import { InboundMailService } from './support/inbound-mail.service';
+import { MailProviderService } from './support/mail-provider.service';
 import { NotificationsService } from './notifications/notifications.service';
 import { NotificationsController } from './notifications/notifications.controller';
 import { SupportService } from './support/support.service';
@@ -94,6 +95,7 @@ import { HealthController } from './health.controller';
     NotificationsService,
     SupportService,
     InboundMailService,
+    MailProviderService,
     AdminService,
     AdminGuard,
     { provide: APP_GUARD, useClass: JwtAuthGuard },

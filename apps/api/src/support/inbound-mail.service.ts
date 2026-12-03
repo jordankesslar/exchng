@@ -3,7 +3,7 @@ import type { Prisma } from '@exchange/db';
 import { PrismaService } from '../common/prisma.service';
 import { EventsService } from '../common/events.service';
 import { SupportService } from './support.service';
-import { env } from '../config';
+import { MailProviderService, type InboundConfig } from './mail-provider.service';
 
 /**
  * Mail received at the venue's domain, pulled into the support queue.
@@ -19,31 +19,44 @@ import { env } from '../config';
  * thread, so agents work one queue instead of two. Anything else is kept as an
  * unmatched message for an agent to look at.
  *
- * Nothing here runs unless MAIL_INBOUND_API_KEY is set.
+ * Configuration is read fresh on every tick from settings, with the
+ * environment as a first-boot fallback, so a white-label operator can point a
+ * new deployment at their own mail account from the console without a redeploy.
+ * Nothing here runs until a provider key exists.
  */
+/** How often the heartbeat checks whether a poll is due. */
+const HEARTBEAT_MS = 15_000;
+
 @Injectable()
 export class InboundMailService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(InboundMailService.name);
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private lastPoll = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly support: SupportService,
     private readonly events: EventsService,
+    private readonly provider: MailProviderService,
   ) {}
 
   onModuleInit() {
-    if (!env.MAIL_INBOUND_API_KEY) {
-      this.logger.log('inbound mail disabled (no MAIL_INBOUND_API_KEY)');
-      return;
-    }
-    const every = env.MAIL_INBOUND_POLL_SECONDS * 1000;
+    // A fixed short heartbeat; each beat decides whether the configured
+    // interval has elapsed. That way changing the interval in the console
+    // takes effect on the next beat instead of needing a restart.
+    this.timer = setInterval(() => void this.tick(), HEARTBEAT_MS);
     // `unref` so a pending poll never holds the process open during shutdown.
-    this.timer = setInterval(() => void this.poll(), every);
     this.timer.unref?.();
-    this.logger.log(`inbound mail polling every ${env.MAIL_INBOUND_POLL_SECONDS}s`);
-    void this.poll();
+    void this.tick();
+  }
+
+  private async tick(): Promise<void> {
+    const cfg = await this.provider.config().catch(() => null);
+    if (!cfg?.enabled || !cfg.apiKey) return;
+    if (Date.now() - this.lastPoll < cfg.pollSeconds * 1000) return;
+    this.lastPoll = Date.now();
+    await this.poll(cfg);
   }
 
   onModuleDestroy() {
@@ -57,11 +70,13 @@ export class InboundMailService implements OnModuleInit, OnModuleDestroy {
    * Guarded against overlap: a slow provider response must not let a second
    * tick start while the first is still writing.
    */
-  async poll(): Promise<{ seen: number; ingested: number }> {
+  async poll(config?: InboundConfig): Promise<{ seen: number; ingested: number }> {
     if (this.running) return { seen: 0, ingested: 0 };
+    const cfg = config ?? (await this.provider.config());
+    if (!cfg.apiKey) return { seen: 0, ingested: 0 };
     this.running = true;
     try {
-      const list = await this.fetchJson<{ data?: unknown[] }>('/emails/receiving?limit=50');
+      const list = await this.fetchJson<{ data?: unknown[] }>(cfg, '/emails/receiving?limit=50');
       const items = Array.isArray(list?.data) ? list.data : [];
       let ingested = 0;
 
@@ -78,7 +93,7 @@ export class InboundMailService implements OnModuleInit, OnModuleDestroy {
         if (known) continue;
 
         try {
-          await this.ingest(providerId, summary);
+          await this.ingest(cfg, providerId, summary);
           ingested += 1;
         } catch (error) {
           // One malformed message must not stop the rest of the inbox.
@@ -96,13 +111,14 @@ export class InboundMailService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async ingest(providerId: string, summary: Record<string, unknown>) {
+  private async ingest(cfg: InboundConfig, providerId: string, summary: Record<string, unknown>) {
     // The list carries metadata; the body comes from the single-message
     // endpoint. If that call fails the message is still stored, because a
     // subject and a sender an agent can act on beats losing it entirely.
     let detail: Record<string, unknown> = {};
     try {
       detail = (await this.fetchJson<Record<string, unknown>>(
+        cfg,
         `/emails/receiving/${providerId}`,
       )) ?? {};
     } catch (error) {
@@ -160,9 +176,9 @@ export class InboundMailService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async fetchJson<T>(path: string): Promise<T | null> {
-    const res = await fetch(`${env.MAIL_INBOUND_BASE_URL}${path}`, {
-      headers: { Authorization: `Bearer ${env.MAIL_INBOUND_API_KEY}` },
+  private async fetchJson<T>(cfg: InboundConfig, path: string): Promise<T | null> {
+    const res = await fetch(`${cfg.baseUrl}${path}`, {
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`${res.status} ${await res.text().catch(() => '')}`.slice(0, 200));

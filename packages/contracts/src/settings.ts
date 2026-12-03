@@ -32,6 +32,32 @@ export const smtpSchema = z.object({
   preset: z.enum(['GMAIL', 'SES', 'MAILGUN', 'POSTMARK', 'CUSTOM']).default('CUSTOM'),
 });
 
+/**
+ * Inbound mail, configured from the console rather than the environment.
+ *
+ * A white-label deployment changes domain and mail account without a rebuild,
+ * so the provider key cannot live only in an env var that needs a redeploy to
+ * change. An empty apiKey keeps whatever is already stored, the same way the
+ * SMTP screen treats its password.
+ */
+export const mailInboundSchema = z.object({
+  enabled: z.boolean(),
+  apiKey: z.string().trim().max(200).optional(),
+  baseUrl: z.string().url().max(200),
+  pollSeconds: z.coerce.number().int().min(15).max(900),
+});
+
+export const mailDomainSchema = z.object({
+  // A bare hostname: no scheme, no path, at least one dot.
+  domain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^(?=.{3,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, {
+      message: 'Enter a bare domain such as example.com',
+    }),
+});
+
 export const featureFlagsSchema = z.object({
   spot: z.boolean(),
   futures: z.boolean(),

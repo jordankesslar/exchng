@@ -17,6 +17,7 @@ import {
   inputCls,
   primaryBtn,
 } from './ui';
+import { MailSetup } from './MailSetup';
 
 /* ------------------------------------------------------------------ *
  * Venue settings: white-label brand, feature switches, outbound mail
@@ -541,6 +542,8 @@ export function SettingsPanel() {
           <Status message={smtpMsg} />
         </div>
       </Section>
+
+      <MailSetup />
 
       <Section
         title="Market data"

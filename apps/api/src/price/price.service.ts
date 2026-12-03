@@ -5,7 +5,7 @@ import { RedisService } from '../common/redis.service';
 import { EventsService } from '../common/events.service';
 import { SettingsService } from '../settings/settings.service';
 import { env } from '../config';
-import { CoinGeckoProvider, MockPriceProvider, type PriceProvider } from './price.provider';
+import { ExchangeTickerProvider, CoinGeckoProvider, MockPriceProvider, type PriceProvider } from './price.provider';
 import { CandleService } from '../market/candle.service';
 
 export interface Ticker {
@@ -49,7 +49,12 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
     private readonly settings: SettingsService,
     private readonly candles: CandleService,
   ) {
-    this.provider = env.PRICE_PROVIDER === 'coingecko' ? new CoinGeckoProvider() : new MockPriceProvider();
+    this.provider =
+      env.PRICE_PROVIDER === 'binance'
+        ? new ExchangeTickerProvider()
+        : env.PRICE_PROVIDER === 'coingecko'
+          ? new CoinGeckoProvider()
+          : new MockPriceProvider();
   }
 
   /** Which feed is running, so readers can tell observed data from synthetic. */
@@ -158,7 +163,14 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
 
       // Feed the candle tape with the same quoted price the ticker carries, so
       // the chart and the tape never disagree.
-      this.candles.record(pair.id, Number(price.toFixed(pair.priceDecimals)), base.updatedAt);
+      //
+      // Recorded at observation time, deliberately not at `base.updatedAt`.
+      // That field is the upstream feed's own cache timestamp, which only moves
+      // about once a minute; using it as the bar's time meant every poll in
+      // between landed in the same bucket at the same price, so the chart
+      // showed a single flat bar no matter how long the process ran.
+      await this.candles.hydrate(pair.id);
+      this.candles.record(pair.id, Number(price.toFixed(pair.priceDecimals)));
 
       this.events.publishBatched(
         `ticker:${pair.id}`,

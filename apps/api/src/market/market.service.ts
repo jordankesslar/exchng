@@ -26,6 +26,9 @@ export class MarketService {
   async candles(pairId: string, timeframe: string, limit: number) {
     const pair = await this.prisma.pair.findUnique({ where: { id: pairId } });
     if (!pair) throw new NotFoundException({ code: 'PAIR_NOT_FOUND' });
+    // Pulls the persisted tape back in on the first read after a restart, so a
+    // deploy no longer resets the chart to a single bar.
+    await this.candleStore.hydrate(pairId);
     return this.candleStore.candles(pairId, timeframe, limit, {
       decimals: pair.priceDecimals,
       allowSynthetic: this.prices.providerName === 'mock',

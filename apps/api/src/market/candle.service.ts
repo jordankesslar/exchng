@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
+import { RedisService } from '../common/redis.service';
 
 /**
  * Candle store.
  *
- * The price poller feeds every quoted pair price in here; bars are aggregated
- * to whatever timeframe a reader asks for. The tape lives in process memory:
- * this backend has no OHLC table (task.md puts candle history in ClickHouse,
- * which is not built), so history starts when the process does.
+ * The price poller and every executed trade feed quoted prices in here; bars
+ * are aggregated to whatever timeframe a reader asks for.
+ *
+ * The tape is held in process memory for reads and mirrored into Redis so it
+ * survives a restart. Without that mirror the chart was reset to a single bar
+ * on every deploy, because this backend has no OHLC table (task.md puts candle
+ * history in ClickHouse, which is not built) and the process is replaced on
+ * each release. The snapshot is throttled rather than written per tick: a few
+ * seconds of tape lost to an unclean shutdown costs nothing, whereas writing
+ * five thousand points per poll would not.
  *
  * To keep a chart from opening empty, a cold read is padded with deterministic
  * synthetic bars walking backwards from the oldest known price. That padding is
@@ -61,20 +68,82 @@ function rng(seed: number): () => number {
   };
 }
 
+/** How long a persisted tape stays useful; longer than any chart window. */
+const TAPE_TTL_SECONDS = 7 * 24 * 3600;
+
+/** Snapshot at most this often, however busy the tape is. */
+const FLUSH_EVERY_MS = 10_000;
+
+type Tick = { t: number; p: number };
+
 @Injectable()
 export class CandleService {
-  private readonly tape = new Map<string, { t: number; p: number }[]>();
+  private readonly tape = new Map<string, Tick[]>();
+  /** Pairs whose persisted tape has already been read back in. */
+  private readonly hydrated = new Set<string>();
+  private readonly dirty = new Set<string>();
+  private lastFlush = 0;
 
-  /** Append one observed price for a pair. */
+  constructor(private readonly redis: RedisService) {}
+
+  /**
+   * Append one observed price for a pair.
+   *
+   * `at` defaults to now and callers should almost always leave it alone. It
+   * is the time we observed the price, not the time the upstream feed last
+   * refreshed its own cache -- passing the latter collapsed every poll that
+   * shared an upstream timestamp into a single tick, which is why a live chart
+   * showed one flat bar however long it ran.
+   */
   record(pairId: string, price: number, at: number = Date.now()): void {
     if (!Number.isFinite(price) || price <= 0) return;
     const series = this.tape.get(pairId);
     if (!series) {
       this.tape.set(pairId, [{ t: at, p: price }]);
-      return;
+    } else {
+      series.push({ t: at, p: price });
+      if (series.length > TAPE_CAP) series.splice(0, series.length - TAPE_CAP);
     }
-    series.push({ t: at, p: price });
-    if (series.length > TAPE_CAP) series.splice(0, series.length - TAPE_CAP);
+    this.dirty.add(pairId);
+    void this.maybeFlush();
+  }
+
+  /**
+   * Read a pair's persisted tape back into memory, once per process.
+   *
+   * Anything already recorded in this process is kept and merged, so a tick
+   * that arrived before hydration finished is not thrown away.
+   */
+  async hydrate(pairId: string): Promise<void> {
+    if (this.hydrated.has(pairId)) return;
+    this.hydrated.add(pairId);
+    try {
+      const stored = await this.redis.getJson<Tick[]>(`tape:${pairId}`);
+      if (!Array.isArray(stored) || stored.length === 0) return;
+      const live = this.tape.get(pairId) ?? [];
+      const merged = [...stored, ...live]
+        .filter((tick) => Number.isFinite(tick?.t) && Number.isFinite(tick?.p) && tick.p > 0)
+        .sort((a, b) => a.t - b.t);
+      this.tape.set(pairId, merged.slice(-TAPE_CAP));
+    } catch {
+      // A cold chart is survivable; a failed read must not break the endpoint.
+    }
+  }
+
+  private async maybeFlush(): Promise<void> {
+    if (Date.now() - this.lastFlush < FLUSH_EVERY_MS) return;
+    this.lastFlush = Date.now();
+    const pairs = [...this.dirty];
+    this.dirty.clear();
+    for (const pairId of pairs) {
+      const series = this.tape.get(pairId);
+      if (!series?.length) continue;
+      try {
+        await this.redis.setJson(`tape:${pairId}`, series, TAPE_TTL_SECONDS);
+      } catch {
+        // Durability is a nicety here; the in-memory tape still serves reads.
+      }
+    }
   }
 
   private aggregate(ticks: { t: number; p: number }[], seconds: number): Candle[] {
