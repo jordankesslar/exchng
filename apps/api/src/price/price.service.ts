@@ -39,6 +39,15 @@ const RATE_LIMIT_BACKOFF_MS = 60_000;
  */
 const PRICE_CACHE_TTL_SECONDS = 900;
 
+/** Credit lines for the feeds, shown on the ticker board. */
+const PROVIDER_LABELS: Record<string, string> = {
+  kraken: 'Data by Kraken',
+  binance: 'Data by Binance',
+  bybit: 'Data by Bybit',
+  coingecko: 'Data by CoinGecko',
+  mock: 'Simulated prices',
+};
+
 /**
  * The feed named by PRICE_PROVIDER.
  *
@@ -106,7 +115,15 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
 
   /** Which feed is running, so readers can tell observed data from synthetic. */
   get providerName(): string {
-    return this.provider.name;
+    // For the fallback chain, the feed actually in use rather than "auto":
+    // callers want to know where the numbers came from.
+    const chain = this.provider as { activeName?: string };
+    return chain.activeName ?? this.provider.name;
+  }
+
+  /** How the price source should be credited on the board. */
+  get attribution(): string {
+    return PROVIDER_LABELS[this.providerName] ?? `Data by ${this.providerName}`;
   }
 
   onModuleInit(): void {

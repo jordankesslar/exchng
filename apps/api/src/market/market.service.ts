@@ -137,7 +137,9 @@ export class MarketService {
   }
 
   async tickers() {
-    return { items: await this.prices.tickers(), attribution: 'Data by CoinGecko' };
+    // Credit the feed actually in use. This was hardcoded to one provider, so
+    // the board kept crediting an aggregator the venue had stopped reading.
+    return { items: await this.prices.tickers(), attribution: this.prices.attribution };
   }
 
   async stats(pairId: string) {

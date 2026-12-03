@@ -158,17 +158,27 @@ async function seedSettings() {
     ['brand.footerText', 'Trading digital assets carries risk. Never risk more than you can afford to lose.'],
     ['brand.socials', { x: 'https://x.com/exchange', telegram: 'https://t.me/exchange' }],
     ['brand.priceAttribution', 'Data by CoinGecko'],
-    ['features', { spot: true, futures: true, duration: true, staking: true, kycRequired: true, registrationOpen: true, maintenanceBanner: null }],
-    ['price.pollInterval', 20],
+    ['features', { spot: true, futures: true, duration: true, staking: true, kycRequired: true, registrationOpen: true, emailVerificationRequired: true, maintenanceBanner: null }],
+    // 5s, because the chart offers 2s, 5s and 15s timeframes and a price is
+    // only observed once per poll: at 20s those timeframes could never hold
+    // more than one tick per bar, so every candle on them was flat by
+    // construction.
+    ['price.pollInterval', 5],
     ['duration.globals', { enabled: true, directionLock: 'BOTH', earlyClose: false, settlementDecimals: 8, bandBps: 80, finalBps: 35, wobbleBps: 6, crossMarginBps: 8, driftShare: 0.5, stallShare: 0.25 }],
     ['trade.autoApproveWithdrawUsd', 1000],
     ['stability.registrationOpen', true],
   ];
+  // `update: {}` on purpose: these are defaults for a fresh install, not the
+  // desired state of a running venue. Writing them on every boot destroyed
+  // every setting an operator had changed -- and because the container runs the
+  // seed at start-up, that happened on each deploy. A renamed venue reverted to
+  // "Exchange", a chosen brand colour to the stock blue, and the feature
+  // switches to their defaults, with nothing to indicate why.
   for (const [key, value] of settings) {
     await prisma.setting.upsert({
       where: { key },
       create: { key, value: value as Prisma.InputJsonValue },
-      update: { value: value as Prisma.InputJsonValue },
+      update: {},
     });
   }
 }
