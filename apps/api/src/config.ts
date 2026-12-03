@@ -52,8 +52,16 @@ const schema = z.object({
   // an aggregator cache that refreshes about once a minute and rounds a
   // high-priced asset to whole units, which leaves a candle chart flat between
   // refreshes. `mock` is the offline synthetic feed.
-  PRICE_PROVIDER: z.enum(['mock', 'coingecko', 'binance']).default('mock'),
+  // `auto` tries the continuous exchange feeds and falls back to the
+  // aggregator, which is the right default for a deployment whose hosting
+  // region is unknown: some regions get HTTP 451 from a public exchange API.
+  // The others pin one feed: `binance` and `bybit` quote continuously at full
+  // precision, `coingecko` is an aggregator cache that refreshes about once a
+  // minute and rounds a high-priced asset to whole units, and `mock` is the
+  // offline synthetic feed.
+  PRICE_PROVIDER: z.enum(['mock', 'coingecko', 'binance', 'bybit', 'auto']).default('mock'),
   EXCHANGE_TICKER_BASE_URL: z.string().url().default('https://api.binance.com'),
+  BYBIT_BASE_URL: z.string().url().default('https://api.bybit.com'),
   COINGECKO_BASE_URL: z.string().url().default('https://api.coingecko.com/api/v3'),
   COINGECKO_API_KEY: z.string().default(''),
   PRICE_POLL_INTERVAL: z.coerce.number().int().min(5).max(300).default(20),

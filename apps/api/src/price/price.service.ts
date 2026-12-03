@@ -5,7 +5,14 @@ import { RedisService } from '../common/redis.service';
 import { EventsService } from '../common/events.service';
 import { SettingsService } from '../settings/settings.service';
 import { env } from '../config';
-import { ExchangeTickerProvider, CoinGeckoProvider, MockPriceProvider, type PriceProvider } from './price.provider';
+import {
+  BybitTickerProvider,
+  CoinGeckoProvider,
+  ExchangeTickerProvider,
+  FallbackPriceProvider,
+  MockPriceProvider,
+  type PriceProvider,
+} from './price.provider';
 import { CandleService } from '../market/candle.service';
 
 export interface Ticker {
@@ -18,6 +25,44 @@ export interface Ticker {
 }
 
 const RATE_LIMIT_BACKOFF_MS = 60_000;
+
+/**
+ * How long a cached price survives without a refresh.
+ *
+ * Deliberately long and independent of the poll interval. It used to be twice
+ * the interval, which at a five second cadence meant a ten second cache: the
+ * first upstream failure expired every entry and `tickers()`, which skips a
+ * coin with no cache entry, returned an empty board. A venue showing no prices
+ * at all is far worse than one showing prices a minute old and saying so, and
+ * the staleness verdict is already derived from each entry's own age.
+ */
+const PRICE_CACHE_TTL_SECONDS = 900;
+
+/**
+ * The feed named by PRICE_PROVIDER.
+ *
+ * `auto` prefers a continuous exchange ticker and keeps the aggregator as the
+ * last resort, so a deployment in a region that cannot reach an exchange API
+ * still has prices rather than a blank board.
+ */
+function buildProvider(): PriceProvider {
+  switch (env.PRICE_PROVIDER) {
+    case 'binance':
+      return new ExchangeTickerProvider();
+    case 'bybit':
+      return new BybitTickerProvider();
+    case 'coingecko':
+      return new CoinGeckoProvider();
+    case 'auto':
+      return new FallbackPriceProvider([
+        new BybitTickerProvider(),
+        new ExchangeTickerProvider(),
+        new CoinGeckoProvider(),
+      ]);
+    default:
+      return new MockPriceProvider();
+  }
+}
 /**
  * The synthetic feed costs nothing upstream, so it runs at full cadence and the
  * terminal gets a live tape. The upstream-budget throttle below still governs
@@ -49,12 +94,7 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
     private readonly settings: SettingsService,
     private readonly candles: CandleService,
   ) {
-    this.provider =
-      env.PRICE_PROVIDER === 'binance'
-        ? new ExchangeTickerProvider()
-        : env.PRICE_PROVIDER === 'coingecko'
-          ? new CoinGeckoProvider()
-          : new MockPriceProvider();
+    this.provider = buildProvider();
   }
 
   /** Which feed is running, so readers can tell observed data from synthetic. */
@@ -118,7 +158,7 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
       coins.map((coin) => ({ ...coin, fallbackPrice: dec(coin.referencePrice.toFixed()) })),
     );
     const interval = await this.settings.num('price.pollInterval', env.PRICE_POLL_INTERVAL);
-    const ttl = Math.max(4, interval * 2);
+    void interval;
 
     for (const quote of quotes) {
       const coin = coins.find((entry) => entry.coingeckoId === quote.coingeckoId);
@@ -128,8 +168,13 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
         price: quote.price.toFixed(),
         change24h: quote.change24h.toFixed(),
         updatedAt: quote.updatedAt,
+        // When we took the price, as distinct from when the feed last
+        // refreshed its own cache. Staleness has to be judged on this: an
+        // aggregator's cache timestamp is routinely a minute old even when the
+        // poll just succeeded, which flagged every price on the board stale.
+        observedAt: Date.now(),
       };
-      await this.redis.setJson(`price:${coin.id}`, payload, ttl);
+      await this.redis.setJson(`price:${coin.id}`, payload, PRICE_CACHE_TTL_SECONDS);
       this.events.publishBatched('ticker:all', { ...payload, stale: false }, 250);
     }
 
@@ -188,9 +233,16 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getPrice(coinId: string) {
-    const cached = await this.redis.getJson<{ price: string; change24h: string; updatedAt: number }>(`price:${coinId}`);
+    const cached = await this.redis.getJson<{
+      price: string;
+      change24h: string;
+      updatedAt: number;
+      observedAt?: number;
+    }>(`price:${coinId}`);
     if (!cached) return null;
-    return { ...cached, ageMs: Date.now() - cached.updatedAt };
+    // Age is measured from our own observation. Falling back to the feed's
+    // timestamp keeps entries written before this field existed readable.
+    return { ...cached, ageMs: Date.now() - (cached.observedAt ?? cached.updatedAt) };
   }
 
   /** Mark price for a pair in quote units, with the staleness verdict. */
@@ -235,7 +287,7 @@ export class PriceService implements OnModuleInit, OnModuleDestroy {
         price: cached.price,
         change24h: cached.change24h,
         updatedAt: cached.updatedAt,
-        stale: cached.ageMs > 30_000,
+        stale: cached.ageMs > 90_000,
       });
     }
     return out;

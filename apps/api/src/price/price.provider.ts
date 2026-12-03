@@ -199,6 +199,150 @@ export class ExchangeTickerProvider implements PriceProvider {
   }
 }
 
+/**
+ * Spot prices from a second public exchange, reached in one call.
+ *
+ * Unlike the batch-by-symbol endpoint, this returns every spot instrument and
+ * the wanted markets are picked out of the result. That removes a whole class
+ * of failure: there is no request to malform, so a coin with no market here is
+ * simply absent instead of rejecting the request for every other coin.
+ */
+@Injectable()
+export class BybitTickerProvider implements PriceProvider {
+  readonly name = 'bybit';
+  private readonly logger = new Logger(BybitTickerProvider.name);
+  private warned = false;
+
+  async fetchPrices(coins: CoinRef[]): Promise<ProviderQuote[]> {
+    if (coins.length === 0) return [];
+
+    const res = await fetch(`${env.BYBIT_BASE_URL}/v5/market/tickers?category=spot`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`bybit ${res.status}`);
+    const body = (await res.json()) as {
+      retCode?: number;
+      result?: { list?: { symbol?: string; lastPrice?: string; price24hPcnt?: string }[] };
+    };
+    if (body.retCode !== 0) throw new Error(`bybit retCode ${body.retCode}`);
+
+    const byMarket = new Map<string, { last: number; changePct: number }>();
+    for (const row of body.result?.list ?? []) {
+      const last = Number(row.lastPrice);
+      if (!row.symbol || !Number.isFinite(last) || last <= 0) continue;
+      // `price24hPcnt` is a ratio, not a percentage.
+      byMarket.set(row.symbol, { last, changePct: Number(row.price24hPcnt ?? 0) * 100 });
+    }
+    if (byMarket.size === 0) throw new Error('bybit returned no spot tickers');
+
+    const quotes: ProviderQuote[] = [];
+    const missing: string[] = [];
+    const now = Date.now();
+
+    for (const coin of coins) {
+      const symbol = coin.symbol.toUpperCase();
+      if (symbol === 'USDT') {
+        quotes.push({ coingeckoId: coin.coingeckoId, price: dec('1'), change24h: dec('0'), updatedAt: now });
+        continue;
+      }
+      const hit = byMarket.get(`${symbol}USDT`);
+      if (!hit) {
+        missing.push(symbol);
+        continue;
+      }
+      quotes.push({
+        coingeckoId: coin.coingeckoId,
+        price: dec(hit.last.toFixed(8)),
+        change24h: dec(hit.changePct.toFixed(4)),
+        updatedAt: now,
+      });
+    }
+
+    if (!this.warned) {
+      this.warned = true;
+      if (missing.length > 0) {
+        this.logger.warn(`no spot market for ${missing.join(', ')} — those coins keep their reference price`);
+      }
+    }
+    return quotes;
+  }
+}
+
+/**
+ * Tries several feeds in order and uses the first that answers.
+ *
+ * This exists because a public exchange API is not reachable from everywhere:
+ * the preferred source returns HTTP 451 from some hosting regions, and the
+ * first deployment that hit one was left with no prices at all. A white-label
+ * install should not need somebody to work out which venue its datacentre is
+ * allowed to talk to, so the process finds out for itself and says which one
+ * it settled on.
+ *
+ * The preferred source is re-probed periodically, so a temporary outage does
+ * not pin the venue to a worse feed for the life of the process.
+ */
+@Injectable()
+export class FallbackPriceProvider implements PriceProvider {
+  readonly name = 'auto';
+  private readonly logger = new Logger(FallbackPriceProvider.name);
+  private active = 0;
+  private lastProbe = Date.now();
+  private announced = '';
+
+  constructor(private readonly chain: PriceProvider[]) {}
+
+  /** The feed currently in use, for anything that reports provenance. */
+  get activeName(): string {
+    return this.chain[this.active]?.name ?? 'none';
+  }
+
+  async fetchPrices(coins: CoinRef[]): Promise<ProviderQuote[]> {
+    if (this.chain.length === 0) return [];
+
+    // Periodically start again from the top, so a feed that was briefly
+    // unreachable is not written off for good.
+    if (this.active !== 0 && Date.now() - this.lastProbe > PROBE_EVERY_MS) {
+      this.lastProbe = Date.now();
+      this.active = 0;
+    }
+
+    const order = [
+      ...this.chain.slice(this.active),
+      ...this.chain.slice(0, this.active),
+    ];
+    const failures: string[] = [];
+
+    for (const provider of order) {
+      try {
+        const quotes = await provider.fetchPrices(coins);
+        if (quotes.length === 0) {
+          failures.push(`${provider.name}: no quotes`);
+          continue;
+        }
+        const index = this.chain.indexOf(provider);
+        if (index !== this.active) {
+          this.active = index;
+          this.lastProbe = Date.now();
+        }
+        if (this.announced !== provider.name) {
+          this.announced = provider.name;
+          this.logger.log(`price feed: using ${provider.name}`);
+        }
+        return quotes;
+      } catch (error) {
+        failures.push(`${provider.name}: ${String((error as Error).message ?? error)}`);
+      }
+    }
+
+    // Every feed failed, so this has to throw: the caller's backoff is what
+    // stops it hammering all of them every tick.
+    throw new Error(`no price feed answered — ${failures.join('; ')}`);
+  }
+}
+
+/** How long before the preferred feed is tried again after a failover. */
+const PROBE_EVERY_MS = 10 * 60_000;
+
 @Injectable()
 export class CoinGeckoProvider implements PriceProvider {
   readonly name = 'coingecko';
