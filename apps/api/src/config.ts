@@ -11,6 +11,24 @@ loadEnv({ path: resolve(process.cwd(), '../../.env') });
  * invariant is broken, so misconfiguration fails loudly at deploy time rather
  * than quietly at the first request.
  */
+/**
+ * A boolean read from the environment.
+ *
+ * `z.coerce.boolean()` is `Boolean(value)`, and every environment variable is a
+ * string, so `SMTP_SECURE=false` parses as `true` -- implicit TLS on a STARTTLS
+ * port, which hangs until the connection times out and silently stops all mail.
+ * The same inversion hits every other flag, so they all parse the string.
+ */
+const boolish = (fallback: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((raw) => {
+      const value = raw?.trim().toLowerCase();
+      if (!value) return fallback;
+      return value === '1' || value === 'true' || value === 'yes' || value === 'on';
+    });
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
@@ -36,14 +54,14 @@ const schema = z.object({
   PRICE_POLL_INTERVAL: z.coerce.number().int().min(5).max(300).default(20),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().default(1025),
-  SMTP_SECURE: z.coerce.boolean().default(false),
+  SMTP_SECURE: boolish(false),
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
   MAIL_FROM: z.string().default('no-reply@exchange.local'),
   DURATION_TICK_MS: z.coerce.number().int().default(250),
-  ENGINE_INLINE_DURATION: z.coerce.boolean().default(true),
-  ENGINE_INLINE_PRICES: z.coerce.boolean().default(true),
-  METRICS_ENABLED: z.coerce.boolean().default(true),
+  ENGINE_INLINE_DURATION: boolish(true),
+  ENGINE_INLINE_PRICES: boolish(true),
+  METRICS_ENABLED: boolish(true),
   LOG_LEVEL: z.string().default('info'),
 });
 
