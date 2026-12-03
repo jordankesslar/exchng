@@ -3,8 +3,11 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Loader2, MailCheck } from 'lucide-react';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/lib/theme';
+import { accentRamp, type AccentRamp } from '@/lib/accentRamp';
 import { API_URL, passwordProblems } from '@/lib/config';
 import { ApiError } from '@/lib/api';
+import { Velaris } from '@/components/ui/velaris';
 import { Logo } from './layout/Logo';
 
 /* ------------------------------------------------------------------ *
@@ -66,6 +69,17 @@ const quiet =
 
 export function AuthView() {
   const { brand, login } = useSession();
+  const { isDark, accent } = useTheme();
+  // The same WebGL field the hero runs, read from the live CSS variables so it
+  // follows the theme, the visitor's accent and the operator's brand colour.
+  // Computed in the browser because it reads computed styles, and re-read on a
+  // microtask so BrandTheme has written the new variables first.
+  const [ramp, setRamp] = useState<AccentRamp | null>(null);
+  const brandPrimary = brand?.primaryColor ?? '';
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setRamp(accentRamp(isDark)));
+    return () => cancelAnimationFrame(id);
+  }, [isDark, accent, brandPrimary]);
   const [mode, setMode] = useState<Mode>('signin');
 
   const [email, setEmail] = useState('');
@@ -236,9 +250,26 @@ export function AuthView() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-12">
-      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <div className="sphere-dark sphere-glow-dark-top absolute left-1/2 hidden h-[700px] w-[700px] rounded-full opacity-0 animate-[onloadbgt_1s_ease-in-out_forwards] dark:block" />
-        <div className="sphere-light sphere-glow-light-top absolute left-1/2 h-[700px] w-[700px] rounded-full opacity-0 animate-[onloadbgt_1s_ease-in-out_forwards] dark:hidden" />
+      {/* The shader is fixed to the viewport rather than sized to this section,
+          so it covers the whole screen on a short sign-in form and on the tall
+          sign-up form alike, and does not jump as the form grows between modes.
+          `height="100%"` makes the canvas fill that fixed box. */}
+      <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
+        {ramp && (
+          <Velaris
+            key={`${isDark ? 'dark' : 'light'}-${accent}-${brandPrimary}`}
+            bg={ramp.bg}
+            colors={ramp.colors}
+            speed={1.1}
+            grain={0.16}
+            height="100%"
+          />
+        )}
+        {/* A wash between the field and the card. The light theme needs much
+            more lift: the shader's vignette suits a black canvas but leaves a
+            light background as a murky band. */}
+        <div className="absolute inset-0 bg-gradient-to-br from-background/92 via-background/78 to-background/55 dark:from-background/75 dark:via-background/45 dark:to-background/25" />
+        <div className="dot-grid absolute inset-0 text-foreground opacity-[0.07]" />
       </div>
 
       <div className="relative z-10 w-full max-w-sm rounded-3xl border border-border bg-card/90 p-6 shadow-lg backdrop-blur-xl sm:p-8">
@@ -545,11 +576,6 @@ export function AuthView() {
           </form>
         )}
 
-        {brand?.footerText && (
-          <p className="mt-6 text-center text-[10px] leading-relaxed text-muted-foreground">
-            {brand.footerText}
-          </p>
-        )}
       </div>
     </div>
   );
